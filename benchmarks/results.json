@@ -1,0 +1,409 @@
+{
+  "note": "Synthetic 8x8 maps; no server validation; baseline is nearest-neighbor without refuel.",
+  "maps": 30,
+  "wins": 30,
+  "ties": 0,
+  "losses": 0,
+  "average_score_baseline": [
+    9.0,
+    9.0,
+    15.83
+  ],
+  "average_score_fuel_hubs": [
+    9.0,
+    9.0,
+    22.9
+  ],
+  "records": [
+    {
+      "seed": 0,
+      "nearest_no_refuel": [
+        9,
+        9,
+        13
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        26
+      ]
+    },
+    {
+      "seed": 1,
+      "nearest_no_refuel": [
+        9,
+        9,
+        17
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        23
+      ]
+    },
+    {
+      "seed": 2,
+      "nearest_no_refuel": [
+        9,
+        9,
+        14
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        20
+      ]
+    },
+    {
+      "seed": 3,
+      "nearest_no_refuel": [
+        9,
+        9,
+        16
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        24
+      ]
+    },
+    {
+      "seed": 4,
+      "nearest_no_refuel": [
+        9,
+        9,
+        15
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        24
+      ]
+    },
+    {
+      "seed": 5,
+      "nearest_no_refuel": [
+        9,
+        9,
+        15
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        26
+      ]
+    },
+    {
+      "seed": 6,
+      "nearest_no_refuel": [
+        9,
+        9,
+        17
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        23
+      ]
+    },
+    {
+      "seed": 7,
+      "nearest_no_refuel": [
+        9,
+        9,
+        15
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        24
+      ]
+    },
+    {
+      "seed": 8,
+      "nearest_no_refuel": [
+        9,
+        9,
+        19
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        22
+      ]
+    },
+    {
+      "seed": 9,
+      "nearest_no_refuel": [
+        9,
+        9,
+        15
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        25
+      ]
+    },
+    {
+      "seed": 10,
+      "nearest_no_refuel": [
+        9,
+        9,
+        17
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        22
+      ]
+    },
+    {
+      "seed": 11,
+      "nearest_no_refuel": [
+        9,
+        9,
+        19
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        24
+      ]
+    },
+    {
+      "seed": 12,
+      "nearest_no_refuel": [
+        9,
+        9,
+        15
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        22
+      ]
+    },
+    {
+      "seed": 13,
+      "nearest_no_refuel": [
+        9,
+        9,
+        15
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        21
+      ]
+    },
+    {
+      "seed": 14,
+      "nearest_no_refuel": [
+        9,
+        9,
+        14
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        24
+      ]
+    },
+    {
+      "seed": 15,
+      "nearest_no_refuel": [
+        9,
+        9,
+        19
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        24
+      ]
+    },
+    {
+      "seed": 16,
+      "nearest_no_refuel": [
+        9,
+        9,
+        16
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        21
+      ]
+    },
+    {
+      "seed": 17,
+      "nearest_no_refuel": [
+        9,
+        9,
+        14
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        21
+      ]
+    },
+    {
+      "seed": 18,
+      "nearest_no_refuel": [
+        9,
+        9,
+        20
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        25
+      ]
+    },
+    {
+      "seed": 19,
+      "nearest_no_refuel": [
+        9,
+        9,
+        14
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        22
+      ]
+    },
+    {
+      "seed": 20,
+      "nearest_no_refuel": [
+        9,
+        9,
+        16
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        19
+      ]
+    },
+    {
+      "seed": 21,
+      "nearest_no_refuel": [
+        9,
+        9,
+        16
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        22
+      ]
+    },
+    {
+      "seed": 22,
+      "nearest_no_refuel": [
+        9,
+        9,
+        14
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        22
+      ]
+    },
+    {
+      "seed": 23,
+      "nearest_no_refuel": [
+        9,
+        9,
+        15
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        21
+      ]
+    },
+    {
+      "seed": 24,
+      "nearest_no_refuel": [
+        9,
+        9,
+        19
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        26
+      ]
+    },
+    {
+      "seed": 25,
+      "nearest_no_refuel": [
+        9,
+        9,
+        18
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        27
+      ]
+    },
+    {
+      "seed": 26,
+      "nearest_no_refuel": [
+        9,
+        9,
+        12
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        20
+      ]
+    },
+    {
+      "seed": 27,
+      "nearest_no_refuel": [
+        9,
+        9,
+        18
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        22
+      ]
+    },
+    {
+      "seed": 28,
+      "nearest_no_refuel": [
+        9,
+        9,
+        13
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        26
+      ]
+    },
+    {
+      "seed": 29,
+      "nearest_no_refuel": [
+        9,
+        9,
+        15
+      ],
+      "fuel_hubs": [
+        9,
+        9,
+        19
+      ]
+    }
+  ]
+}

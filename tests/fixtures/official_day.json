@@ -1,0 +1,23 @@
+{
+  "endsAt": null,
+  "day": 0,
+  "agents": [
+    {
+      "kind": 0,
+      "pos": 0,
+      "fuel": 12
+    },
+    {
+      "kind": 0,
+      "pos": 7,
+      "fuel": 12
+    },
+    {
+      "kind": 1,
+      "pos": 56,
+      "fuel": 12
+    }
+  ],
+  "others": [],
+  "traffics": []
+}

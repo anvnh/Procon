@@ -1,0 +1,164 @@
+{
+  "width": 8,
+  "height": 8,
+  "terrain": [
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "mountain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "road",
+    "road",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "pond",
+    "mountain",
+    "road",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "pond",
+    "plain",
+    "road",
+    "plain",
+    "road",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "mountain",
+    "plain",
+    "road",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "pond",
+    "plain",
+    "plain",
+    "road",
+    "plain",
+    "mountain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain",
+    "plain"
+  ],
+  "spots": [
+    {
+      "cell": 9,
+      "chain": "A",
+      "stock": 1
+    },
+    {
+      "cell": 14,
+      "chain": "B",
+      "stock": 2
+    },
+    {
+      "cell": 17,
+      "chain": "C",
+      "stock": 2
+    },
+    {
+      "cell": 21,
+      "chain": "D",
+      "stock": 1
+    },
+    {
+      "cell": 24,
+      "chain": "E",
+      "stock": 1
+    },
+    {
+      "cell": 27,
+      "chain": "F",
+      "stock": 3
+    },
+    {
+      "cell": 33,
+      "chain": "G",
+      "stock": 1
+    },
+    {
+      "cell": 37,
+      "chain": "H",
+      "stock": 1
+    },
+    {
+      "cell": 42,
+      "chain": "A",
+      "stock": 1
+    },
+    {
+      "cell": 46,
+      "chain": "B",
+      "stock": 1
+    },
+    {
+      "cell": 54,
+      "chain": "C",
+      "stock": 3
+    },
+    {
+      "cell": 58,
+      "chain": "D",
+      "stock": 1
+    }
+  ],
+  "fuel_capacity": 10,
+  "agents": [
+    {
+      "id": "P0",
+      "position": 0,
+      "role": "patrol",
+      "fuel": 10
+    },
+    {
+      "id": "P1",
+      "position": 7,
+      "role": "patrol",
+      "fuel": 10
+    },
+    {
+      "id": "P2",
+      "position": 56,
+      "role": "patrol",
+      "fuel": 10
+    },
+    {
+      "id": "R0",
+      "position": 63,
+      "role": "refuel",
+      "fuel": -1
+    }
+  ],
+  "steps": 38,
+  "day": 1,
+  "days": 6,
+  "road_conditions": {},
+  "seen_global": []
+}

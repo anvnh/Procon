@@ -1,0 +1,489 @@
+{
+  "format": "HEXUDON-NEUTRAL-PLAN-v1",
+  "warning": "Neutral JSON, not necessarily the organizer POST schema",
+  "agents": [
+    {
+      "id": "P0",
+      "role": "patrol",
+      "commands": [
+        {
+          "type": "move",
+          "to": 9
+        },
+        {
+          "type": "move",
+          "to": 17
+        },
+        {
+          "type": "move",
+          "to": 25
+        },
+        {
+          "type": "move",
+          "to": 33
+        },
+        {
+          "type": "move",
+          "to": 25
+        },
+        {
+          "type": "move",
+          "to": 24
+        },
+        {
+          "type": "move",
+          "to": 25
+        },
+        {
+          "type": "move",
+          "to": 33
+        },
+        {
+          "type": "move",
+          "to": 42
+        },
+        {
+          "type": "wait",
+          "steps": 1
+        },
+        {
+          "type": "move",
+          "to": 34
+        },
+        {
+          "type": "move",
+          "to": 27
+        },
+        {
+          "type": "move",
+          "to": 28
+        },
+        {
+          "type": "move",
+          "to": 20
+        },
+        {
+          "type": "move",
+          "to": 13
+        },
+        {
+          "type": "move",
+          "to": 14
+        },
+        {
+          "type": "wait",
+          "steps": 9
+        }
+      ],
+      "positions_by_step": [
+        0,
+        0,
+        9,
+        9,
+        17,
+        17,
+        25,
+        25,
+        33,
+        33,
+        25,
+        25,
+        24,
+        24,
+        25,
+        25,
+        33,
+        33,
+        42,
+        42,
+        42,
+        34,
+        34,
+        27,
+        27,
+        28,
+        20,
+        13,
+        13,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ]
+    },
+    {
+      "id": "P1",
+      "role": "patrol",
+      "commands": [
+        {
+          "type": "move",
+          "to": 6
+        },
+        {
+          "type": "move",
+          "to": 14
+        },
+        {
+          "type": "move",
+          "to": 21
+        },
+        {
+          "type": "move",
+          "to": 29
+        },
+        {
+          "type": "move",
+          "to": 28
+        },
+        {
+          "type": "move",
+          "to": 27
+        },
+        {
+          "type": "move",
+          "to": 34
+        },
+        {
+          "type": "move",
+          "to": 42
+        },
+        {
+          "type": "wait",
+          "steps": 1
+        },
+        {
+          "type": "move",
+          "to": 34
+        },
+        {
+          "type": "move",
+          "to": 35
+        },
+        {
+          "type": "move",
+          "to": 36
+        },
+        {
+          "type": "move",
+          "to": 37
+        },
+        {
+          "type": "move",
+          "to": 46
+        },
+        {
+          "type": "move",
+          "to": 54
+        },
+        {
+          "type": "wait",
+          "steps": 9
+        }
+      ],
+      "positions_by_step": [
+        7,
+        7,
+        6,
+        6,
+        14,
+        14,
+        21,
+        21,
+        29,
+        29,
+        28,
+        27,
+        27,
+        34,
+        34,
+        42,
+        42,
+        42,
+        34,
+        34,
+        35,
+        35,
+        36,
+        36,
+        36,
+        37,
+        37,
+        46,
+        46,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54,
+        54
+      ]
+    },
+    {
+      "id": "P2",
+      "role": "patrol",
+      "commands": [
+        {
+          "type": "move",
+          "to": 57
+        },
+        {
+          "type": "move",
+          "to": 58
+        },
+        {
+          "type": "move",
+          "to": 50
+        },
+        {
+          "type": "move",
+          "to": 42
+        },
+        {
+          "type": "move",
+          "to": 34
+        },
+        {
+          "type": "move",
+          "to": 27
+        },
+        {
+          "type": "move",
+          "to": 34
+        },
+        {
+          "type": "move",
+          "to": 42
+        },
+        {
+          "type": "wait",
+          "steps": 1
+        },
+        {
+          "type": "move",
+          "to": 33
+        },
+        {
+          "type": "move",
+          "to": 25
+        },
+        {
+          "type": "move",
+          "to": 17
+        },
+        {
+          "type": "wait",
+          "steps": 15
+        }
+      ],
+      "positions_by_step": [
+        56,
+        56,
+        57,
+        57,
+        58,
+        58,
+        50,
+        50,
+        42,
+        42,
+        34,
+        34,
+        27,
+        27,
+        34,
+        34,
+        42,
+        42,
+        42,
+        33,
+        33,
+        25,
+        25,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17,
+        17
+      ]
+    },
+    {
+      "id": "R0",
+      "role": "refuel",
+      "commands": [
+        {
+          "type": "move",
+          "to": 54
+        },
+        {
+          "type": "move",
+          "to": 53
+        },
+        {
+          "type": "move",
+          "to": 52
+        },
+        {
+          "type": "move",
+          "to": 51
+        },
+        {
+          "type": "move",
+          "to": 43
+        },
+        {
+          "type": "move",
+          "to": 42
+        },
+        {
+          "type": "wait",
+          "steps": 26
+        }
+      ],
+      "positions_by_step": [
+        63,
+        63,
+        54,
+        54,
+        53,
+        53,
+        52,
+        52,
+        51,
+        51,
+        43,
+        43,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42,
+        42
+      ]
+    }
+  ],
+  "report": {
+    "day": 1,
+    "score": {
+      "new_match_types": 8,
+      "day_types": 8,
+      "servings": 16
+    },
+    "match_types_after_day": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ],
+    "day_types": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+    ],
+    "end_agents": [
+      {
+        "id": "P0",
+        "role": "patrol",
+        "position": 14,
+        "fuel": 2
+      },
+      {
+        "id": "P1",
+        "role": "patrol",
+        "position": 54,
+        "fuel": 3
+      },
+      {
+        "id": "P2",
+        "role": "patrol",
+        "position": 17,
+        "fuel": 7
+      },
+      {
+        "id": "R0",
+        "role": "refuel",
+        "position": 42,
+        "fuel": -1
+      }
+    ],
+    "refuels": [
+      [
+        16,
+        "P1",
+        "R0",
+        42
+      ],
+      [
+        17,
+        "P2",
+        "R0",
+        42
+      ],
+      [
+        19,
+        "P0",
+        "R0",
+        42
+      ]
+    ],
+    "candidate_layouts_checked": 4,
+    "optimizer_seconds": 0.04,
+    "valid_locally": true
+  },
+  "role_selection": null,
+  "score_checked": [
+    8,
+    8,
+    16
+  ]
+}
