@@ -1,0 +1,11 @@
+When generating Git commit messages, strictly follow the Conventional Commits specification:
+<type>[optional scope]: <description>
+
+Allowed types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert.
+
+Rules:
+- Use imperative, present tense in English (e.g., "add", "fix", "update", not "added" or "fixes").
+- Keep the subject line under 72 characters.
+- Do not capitalize the first letter of the description and do not end with a period.
+- Add a concise bulleted body separated by a blank line only if the diff contains complex or multi-part changes.
+- Output ONLY the raw commit message without markdown code blocks or explanations.

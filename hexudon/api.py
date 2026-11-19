@@ -1,11 +1,10 @@
-"""HTTP client, live OpenAPI validation and optional legacy custom adapters.
+"""HTTP client, transport errors and live OpenAPI validation.
 
-The built-in official JSON codec is in wire.py; match orchestration is in runner.py.
+Official JSON is in wire.py, custom profiles in profile.py, orchestration in runner.py.
 """
 from __future__ import annotations
 import json
 from email.utils import parsedate_to_datetime
-from pathlib import Path
 import time
 from typing import Any
 
@@ -124,164 +123,6 @@ def schema_endpoint_details(openapi: dict, wanted: list[str] | None = None) -> d
     return {'api_title': openapi.get('info', {}).get('title'),
             'endpoints': endpoints,
             'note': 'Resolve any $ref references using components.schemas in full OpenAPI JSON.'}
-
-
-def pointer(obj: Any, path: str) -> Any:
-    """Simple, explicit dot path access. e.g. map.cells or teams.0.agents."""
-    if path in ('', '$', '.'):
-        return obj
-    cur = obj
-    for part in path.removeprefix('$.').split('.'):
-        if isinstance(cur, list):
-            cur = cur[int(part)]
-        elif isinstance(cur, dict) and part in cur:
-            cur = cur[part]
-        else:
-            raise APIContractError(f'JSON pointer {path!r}: missing segment {part!r}')
-    return cur
-
-
-def substitute(template: Any, variables: dict[str, Any]) -> Any:
-    """Replace $variable placeholders, preserving actual JSON types."""
-    if isinstance(template, str) and template.startswith('$'):
-        key = template[1:]
-        if key not in variables:
-            raise APIContractError(f'unknown API template placeholder ${key}')
-        return variables[key]
-    if isinstance(template, list):
-        return [substitute(x, variables) for x in template]
-    if isinstance(template, dict):
-        return {k: substitute(v, variables) for k, v in template.items()}
-    return template
-
-
-def normalize_wire(config: dict, day_data: dict, profile: dict,
-                   seen_global: list[str] | None = None):
-    """Map official JSON to *our* model, using explicitly provided paths.
-
-    Fail closed if source fields cannot be found, rather than defaulting to a
-    fabricated board or guessing the meaning of an API key.
-    """
-    fields = profile.get('normalized_fields')
-    if not isinstance(fields, dict):
-        raise APIContractError('API profile missing normalized_fields mapping')
-    combined = {'config': config, 'day': day_data}
-    required = ['width', 'height', 'terrain', 'spots', 'agents',
-                'fuel_capacity', 'steps', 'day', 'days']
-    for k in required:
-        if k not in fields:
-            raise APIContractError('normalized_fields missing required mapping: ' + k)
-    normalized = {}
-    for name, path in fields.items():
-        if not isinstance(path, str):
-            normalized[name] = path
-        else:
-            normalized[name] = pointer(combined, path)
-    # Optional, explicit conversions for the actual Swagger enum and item schema.
-    for collection, field_paths in profile.get('item_field_paths', {}).items():
-        if collection not in ('agents', 'spots'):
-            raise APIContractError('item_field_paths permits only agents/spots')
-        if not isinstance(normalized.get(collection), list):
-            raise APIContractError(collection + ' is not a list')
-        normalized[collection] = [
-            {dst: pointer(item, src) if isinstance(src, str) else src
-             for dst, src in field_paths.items()}
-            for item in normalized[collection]
-        ]
-    enum_maps = profile.get('enum_mappings', {})
-    if 'terrain' in enum_maps:
-        table = enum_maps['terrain']
-        normalized['terrain'] = [table.get(str(val), val)
-                                 for val in normalized['terrain']]
-    for name, table in (('agents', enum_maps.get('roles', {})),
-                        ('spots', enum_maps.get('chains', {}))):
-        value_key = 'role' if name == 'agents' else 'chain'
-        if table:
-            for item in normalized[name]:
-                if value_key in item:
-                    item[value_key] = table.get(str(item[value_key]), item[value_key])
-    roads = normalized.get('road_conditions')
-    if isinstance(roads, list):
-        if len(roads) == len(normalized['terrain']):
-            roads = {i: val for i, val in enumerate(roads)
-                     if normalized['terrain'][i] == 'road'}
-        elif all(isinstance(x, dict) for x in roads):
-            road_key = profile.get('road_item_fields', {'cell':'cell','condition':'condition'})
-            roads = {int(pointer(x,road_key['cell'])):
-                     pointer(x,road_key['condition']) for x in roads}
-        else:
-            raise APIContractError('road_conditions list must align with terrain '
-                                   'or contain objects with configured cell/condition')
-    if roads is not None:
-        enum_roads = enum_maps.get('road_states', {})
-        normalized['road_conditions'] = {int(k):enum_roads.get(str(v),v)
-                                         for k,v in roads.items()}
-    if seen_global is not None:
-        normalized['seen_global'] = list(seen_global)
-    from .model import normalize
-    return normalize(normalized)
-
-
-def serialize_plan(game, actions: dict, report: dict, game_id: str,
-                   team_id: str | None, profile: dict):
-    """Adapt the neutral planner commands to exactly the profile-specified API.
-
-    The profile MUST be verified against the live OpenAPI contract before POST.
-    """
-    from .simulator import commands_to_dict
-    plans = commands_to_dict(game, actions)
-    values = {
-        'game_id': game_id,
-        'team_id': team_id,
-        'day': game.day,
-        'agent_roles': [a.role for a in game.agents],
-        'roles_by_id': {a.id: a.role for a in game.agents},
-        'roles_with_ids': [{'id': a.id, 'type': a.role} for a in game.agents],
-        'plans': plans,
-        'commands_by_id': {a['id']: a['commands'] for a in plans},
-        'positions_by_id': {a['id']: a['positions_by_step'] for a in plans},
-        'move_destinations_by_id': {
-            a['id']: [c['to'] for c in a['commands'] if c['type'] == 'move']
-            for a in plans},
-        'report': report,
-    }
-    if 'actions_body' not in profile:
-        raise APIContractError('API profile missing actions_body template')
-    return substitute(profile['actions_body'], values)
-
-
-def serialize_roles(game, game_id: str, team_id: str | None, profile: dict):
-    values = {
-        'game_id': game_id, 'team_id': team_id,
-        'agent_roles': [a.role for a in game.agents],
-        'roles_by_id': {a.id: a.role for a in game.agents},
-        'roles_with_ids': [{'id': a.id, 'type': a.role} for a in game.agents],
-    }
-    if 'roles_body' not in profile:
-        raise APIContractError('API profile missing roles_body template')
-    return substitute(profile['roles_body'], values)
-
-
-def game_query(profile: dict, which: str, game_id: str, team_id: str | None,
-               mode: str):
-    composite = game_id if mode == 'active' else f'{game_id}:{team_id}'
-    if mode == 'practice' and not team_id:
-        raise APIContractError('practice requires --team-id for game_id:team_id')
-    values = {'game_id': game_id, 'team_id': team_id,
-              'practice_game_id': composite}
-    field = which + '_query'
-    if field not in profile:
-        raise APIContractError(f'API profile requires {field} mapping')
-    return substitute(profile[field], values)
-
-
-def load_profile(path: str | Path) -> dict:
-    profile = json.loads(Path(path).read_text(encoding='utf-8'))
-    if profile.get('verified_against_openapi') is not True:
-        raise APIContractError('API profile is UNVERIFIED. Check request/response '
-                               'fields against live Swagger, then set '
-                               'verified_against_openapi=true.')
-    return profile
 
 
 def validate_post_body(spec: dict, endpoint: str, body: Any) -> None:

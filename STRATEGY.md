@@ -140,7 +140,7 @@ Có phương án fallback toàn wait đảm bảo không phát sinh di chuyển 
 
 ### Bước 7 – Nộp qua API
 
-Luồng API đã có trong `hexudon/runner.py`, dùng cấu hình `.env` và adapter định dạng chính thức ở `hexudon/wire.py`. Ngày API bắt đầu từ 0; move được mã hóa bằng hướng 0–5, wait bằng số âm. `run-api` lấy lịch sử loại đã thu từ server, kiểm tra deadline/ngày trước khi POST và lưu checkpoint để tránh gửi lại request có kết quả chưa xác định. Nếu server ẩn bản đồ khi chọn xe, bot dùng `HEXUDON_AGENT_TYPES`, hoặc chọn xe cuối làm tiếp tế nếu chưa cấu hình.
+Luồng API đã có trong `hexudon/runner.py`, dùng cấu hình `.env` và adapter contract ở `hexudon/wire.py`. Ngày API bắt đầu từ 0; C++ mã hóa move thành hướng 0–5 và wait thành số âm, Python chỉ bọc ma trận đó vào payload HTTP. `run-api` lấy lịch sử loại đã thu từ server, kiểm tra deadline/ngày trước khi POST và lưu checkpoint để tránh gửi lại request có kết quả chưa xác định. Nếu server ẩn bản đồ khi chọn xe, bot dùng `HEXUDON_AGENT_TYPES`, hoặc chọn xe cuối làm tiếp tế nếu chưa cấu hình.
 
 Quy trình theo PowerPoint:
 
@@ -191,7 +191,7 @@ Mỗi map 8×8, 18 spot với 9 loại franchise, 4 agents (3 Patrol + 1 Refueli
 
 **Giới hạn của benchmark:** Đây chỉ là mẫu bản đồ tự sinh, không đại diện chắc chắn cho phân phối bản đồ chính thức. Trong bộ này cả hai đều đạt 9/9 loại, nên phần cải thiện xuất hiện ở số phần, không phải mục tiêu số loại. Cần lặp benchmark với bản đồ quy mô lớn, độ nhiên liệu thấp, vị trí spot thưa và nhiều ngày.
 
-Tái lập kết quả: `python benchmarks/compare.py --maps 30`. Kết quả từng seed nằm trong `benchmarks/results.json`.
+Kết quả lịch sử của phiên bản Python nằm trong `benchmarks/results.json`; không còn tái lập bằng backend Python đã bỏ. Script `python benchmarks/compare.py --maps 30` hiện đo solver C++ và ghi dữ liệu mới vào `/tmp/hexudon-benchmark.json`.
 
 ### C. Ví dụ 1 ngày trong dự án
 

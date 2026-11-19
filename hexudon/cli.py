@@ -1,19 +1,19 @@
 """Run as: python -m hexudon <command> --help"""
 from __future__ import annotations
 import argparse
+from copy import deepcopy
 from dataclasses import replace
 import json
 from pathlib import Path
 import sys
-from .model import normalize, Game
-from .planner import plan_day, select_roles
-from .simulator import simulate, commands_to_dict
+from .cpp_solver import plan_day, rollout, select_roles, validate_game
+from .wire import normalize_official, official_roles, commands_to_dict
 from .config import Settings, load_environment, effective_game_id, parse_agent_types
-from .wire import normalize_official, official_roles
 from .runner import MatchRunner, choose_roles, check_acknowledgement
-from .api import (Client, APIContractError, load_profile, game_query,
-                  normalize_wire, serialize_plan, serialize_roles,
-                  schema_endpoint_details, validate_post_body, ROLES, ACTIVE_ACTIONS, PRACTICE_ACTIONS)
+from .api import (Client, APIContractError, schema_endpoint_details,
+                  validate_post_body, ROLES, ACTIVE_ACTIONS, PRACTICE_ACTIONS)
+from .profile import (game_query, load_profile, normalize_wire, serialize_plan,
+                      serialize_roles)
 
 
 def load_json(p):
@@ -27,40 +27,51 @@ def save_json(p, value):
                     encoding='utf-8')
 
 
-def game_to_dict(game: Game) -> dict:
-    return {
-        'width': game.width, 'height': game.height,
-        'terrain': game.terrain,
-        'spots': [{'cell':s.cell, 'chain':s.chain, 'stock':s.stock}
-                  for s in game.spots],
-        'agents': [{'id':a.id, 'position':a.position, 'role':a.role,
-                    'fuel':a.fuel} for a in game.agents],
-        'road_conditions': game.road_conditions,
-        'fuel_capacity': game.fuel_capacity,
-        'steps': game.steps, 'day': game.day, 'days': game.days,
-        'seen_global': sorted(game.seen_global),
-    }
+def game_to_dict(game: dict) -> dict:
+    return deepcopy(game)
 
 
-def solve(game: Game, args, output_path: str):
+def apply_role_types(game: dict, types: list[int]) -> dict:
+    agents = game.get('agents')
+    if not isinstance(agents, list) or len(types) != len(agents):
+        raise APIContractError('Agent type count must equal agent count')
+    selected = deepcopy(game)
+    capacity = selected.get('fuel_capacity')
+    for agent, kind in zip(selected['agents'], types):
+        if not isinstance(agent, dict) or type(kind) is not int or kind not in (0, 1):
+            raise APIContractError('Invalid normalized agent or native role type')
+        agent['role'] = 'patrol' if kind == 0 else 'refuel'
+        agent['fuel'] = capacity if kind == 0 else -1
+    return selected
+
+
+def has_unknown_roles(game: dict) -> bool:
+    agents = game.get('agents')
+    return not isinstance(agents, list) or any(
+        not isinstance(agent, dict) or agent.get('role') == 'unknown' for agent in agents)
+
+
+def solve(game: dict, args, output_path: str):
     role_info = None
-    if any(a.role == 'unknown' for a in game.agents):
-        game, role_info = select_roles(game, trials=min(args.trials,3),
-                                      seconds=max(2, args.seconds),seed=args.seed)
-    actions, report = plan_day(game, trials=args.trials,
-                               seed=args.seed, seconds=args.seconds)
-    # Extra independent validation at the boundary.
-    sim = simulate(game, actions)
+    if has_unknown_roles(game):
+        types, role_info = select_roles(
+            game, trials=min(args.trials, 3), seconds=max(2, args.seconds),
+            seed=args.seed, binary=getattr(args, 'cpp_binary', None))
+        game = apply_role_types(game, types)
+    plan = plan_day(game, trials=args.trials, seed=args.seed, seconds=args.seconds,
+                    binary=getattr(args, 'cpp_binary', None))
+    report = plan['report']
     output = {
         'format': 'HEXUDON-NEUTRAL-PLAN-v1',
         'warning': 'Neutral JSON, not necessarily the organizer POST schema',
-        'agents': commands_to_dict(game, actions),
+        'agents': commands_to_dict(game, plan['commands']),
+        'official_actions': plan['official_actions'],
         'report': report,
         'role_selection': role_info,
-        'score_checked': list(sim.score(game.seen_global)),
+        'score_checked': report.get('score'),
     }
     save_json(output_path, output)
-    return game, actions, report
+    return game, plan
 
 
 def make_parser(settings: Settings | None = None):
@@ -71,6 +82,8 @@ def make_parser(settings: Settings | None = None):
     sub = p.add_subparsers(dest='cmd', required=True)
 
     def optimizer_options(q):
+        q.add_argument('--solver', choices=['cpp'], default=settings.solver)
+        q.add_argument('--cpp-binary', default=settings.cpp_binary, help='native executable (relative to project root)')
         q.add_argument('--trials',type=int,default=settings.trials, help='hub candidate layouts')
         q.add_argument('--seconds',type=float,default=settings.seconds,help='approx. search budget')
         q.add_argument('--seed',type=int,default=settings.seed)
@@ -167,6 +180,8 @@ def live_settings(args):
     return replace(settings, base_url=args.base_url, game_id=args.game_id,
                    team_id=args.team_id, mode=args.mode, seconds=args.seconds,
                    trials=args.trials, seed=args.seed,
+                   solver=getattr(args, 'solver', settings.solver),
+                   cpp_binary=getattr(args, 'cpp_binary', settings.cpp_binary),
                    poll_seconds=getattr(args, 'poll_seconds', settings.poll_seconds),
                    runtime_dir=getattr(args, 'runtime_dir', settings.runtime_dir),
                    agent_types=(parse_agent_types(args.agent_types)
@@ -185,48 +200,31 @@ def run(args):
             save_json(args.output, load_json(source))
         return
     if args.cmd == 'solve':
-        game = normalize(load_json(args.input))
-        _, _, report = solve(game,args,args.output)
+        game = load_json(args.input)
+        _, plan = solve(game,args,args.output)
+        report = plan['report']
         print('Validated neutral plan:',args.output)
         print('Score:',report['score'])
         return
     if args.cmd == 'roles':
-        game = normalize(load_json(args.input))
-        selected, report = select_roles(game,trials=min(3,args.trials),
-                                        seed=args.seed,seconds=args.seconds)
+        game = load_json(args.input)
+        types, report = select_roles(game,trials=min(3,args.trials),
+                                     seed=args.seed,seconds=args.seconds,
+                                     binary=args.cpp_binary)
+        selected = apply_role_types(game, types)
         save_json(args.output, game_to_dict(selected))
         print('Selected roles:',report)
         print('Saved:',args.output)
         return
     if args.cmd == 'rollout':
-        game = normalize(load_json(args.input))
-        if any(a.role == 'unknown' for a in game.agents):
-            game, report = select_roles(game, trials=2, seconds=args.seconds)
+        game = load_json(args.input)
+        if has_unknown_roles(game):
+            types, report = select_roles(game, trials=2, seconds=args.seconds,
+                                         binary=getattr(args, 'cpp_binary', None))
+            game = apply_role_types(game, types)
             print('Roles:',report['selected_roles'])
-        results = []
-        previous = set(game.seen_global)
-        total_daily_types = total_servings = 0
-        for day in range(game.day, game.days+1):
-            actions, report = plan_day(game, trials=args.trials,
-                                       seconds=args.seconds, seed=args.seed+day)
-            sim = simulate(game, actions)
-            results.append(report)
-            total_daily_types += len(sim.day_types)
-            total_servings += sim.servings
-            projected_roads = dict(game.road_conditions)
-            for cell, kind in enumerate(game.terrain):
-                if kind == 'road' and cell not in projected_roads:
-                    projected_roads[cell] = 'smooth'
-            game = game.clone(agents=sim.agents, day=min(day+1,game.days),
-                              road_conditions=projected_roads,
-                              seen_global=sim.global_types,
-                              collected_day_types=set())
-        out = {'warning': 'Offline projection only: opposition-driven future '
-                          'traffic is NOT modeled. Do not treat as actual future scores.',
-               'new_match_types': len(game.seen_global - previous),
-               'sum_daily_types': total_daily_types,
-               'total_servings': total_servings,
-               'daily_reports': results}
+        out = rollout(game, trials=args.trials, seconds=args.seconds,
+                      seed=args.seed, binary=args.cpp_binary)
         save_json(args.output,out)
         print('Offline multi-day projection:', {k:out[k] for k in ('new_match_types','sum_daily_types','total_servings')})
         return
@@ -257,7 +255,10 @@ def run(args):
         else:
             seen = set(map(str, load_json(args.history)['seen_global'])) if args.history else None
             game = normalize_official(load_json(args.config),load_json(args.day),seen_global=seen)
-        save_json(args.output,game_to_dict(game))
+        current_settings = getattr(args, 'settings', None) or Settings()
+        validate_game(game, binary=getattr(args, 'cpp_binary', None) or
+                      current_settings.cpp_binary)
+        save_json(args.output, game)
         print('Normalized organizer response:',args.output)
         return
     if args.cmd == 'play-api':
@@ -272,11 +273,12 @@ def run(args):
                                                  args.game_id,args.team_id,args.mode))
         history = (load_json(args.history).get('seen_global') if args.history else None)
         game = normalize_wire(config,day_data,profile,seen_global=history)
-        if any(a.role=='unknown' for a in game.agents):
+        if has_unknown_roles(game):
             raise APIContractError('roles unset in API day response; register team roles first')
         neutral_path = str(Path(args.output).with_suffix('.neutral.json'))
-        _, commands, report = solve(game,args,neutral_path)
-        body = serialize_plan(game,commands,report,args.game_id,args.team_id,profile)
+        game, plan = solve(game,args,neutral_path)
+        report = plan['report']
+        body = serialize_plan(game,plan,args.game_id,args.team_id,profile)
         save_json(args.output,body)
         print('Prepared official-format payload from VERIFIED profile:',args.output)
         print('Local validation:',report['score'])
@@ -302,16 +304,16 @@ def run(args):
                 raise APIContractError('Active submissions require --confirm-active')
             client = api_client(args)
             if args.input:
-                game = normalize(load_json(args.input))
+                game = load_json(args.input)
                 if settings.agent_types is not None:
-                    if len(settings.agent_types) != len(game.agents):
-                        raise APIContractError('Agent type count must equal agent count')
-                    game = game.clone(agents=[replace(a, role='patrol' if kind == 0 else 'refuel')
-                                             for a,kind in zip(game.agents,settings.agent_types)])
-                elif any(a.role == 'unknown' for a in game.agents):
-                    game, _ = select_roles(game, trials=min(3,args.trials),
-                                           seconds=args.seconds,seed=args.seed)
-                body = official_roles(game,gid)
+                    types = list(settings.agent_types)
+                elif has_unknown_roles(game):
+                    types, _ = select_roles(game, trials=min(3,args.trials),
+                                            seconds=args.seconds,seed=args.seed,
+                                            binary=args.cpp_binary)
+                else:
+                    types, _ = select_roles(game, binary=args.cpp_binary)
+                body = official_roles(types,gid)
             else:
                 from .api import CONFIG
                 config = client.request('GET',CONFIG,params={'game_id':gid})
@@ -332,14 +334,16 @@ def run(args):
         if not args.input:
             raise APIContractError('Legacy profile roles-api requires --input')
         profile = load_profile(args.profile)
-        game = normalize(load_json(args.input))
-        if any(a.role=='unknown' for a in game.agents):
-            game, info = select_roles(game,trials=min(3,args.trials),
-                                      seconds=args.seconds,seed=args.seed)
+        game = load_json(args.input)
+        if has_unknown_roles(game):
+            types, _ = select_roles(game,trials=min(3,args.trials),
+                                    seconds=args.seconds,seed=args.seed,
+                                    binary=args.cpp_binary)
+            game = apply_role_types(game, types)
         body = serialize_roles(game,args.game_id,args.team_id,profile)
         save_json(args.output,body)
         print('Prepared roles payload:',args.output)
-        print({a.id:a.role for a in game.agents})
+        print({a.get('id'):a.get('role') for a in game.get('agents', [])})
         if args.submit:
             client = api_client(args,profile)
             spec = (load_json(args.openapi_file) if args.openapi_file

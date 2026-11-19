@@ -1,0 +1,361 @@
+#pragma once
+#include "grid.hpp"
+
+namespace hexudon {
+struct Timeline {
+    std::vector<int> positions, departures, arrivals;
+    std::vector<bool> busy;
+};
+struct Result {
+    std::vector<Agent> agents;
+    std::set<std::string> global_types, day_types;
+    int servings = 0;
+    int road_steps = 0, road_hot_cells = 0;
+    Json::Array refuels;
+    std::array<int, 4> score(const Game &g) const {
+        int fresh = 0, fuel = 0;
+        for (const auto &t : global_types)
+            if (!g.global_types.count(t))
+                ++fresh;
+        for (const auto &a : agents)
+            if (a.patrol)
+                fuel += a.fuel;
+        return {fresh, int(day_types.size()), servings, fuel};
+    }
+
+    double strategic_score(const Game &g) const {
+        int fresh = 0;
+        for (const auto &t : global_types)
+            if (!g.global_types.count(t))
+                ++fresh;
+        if (g.day == g.days)
+            return fresh * 1e9 + double(day_types.size()) * 1e6 +
+                   double(servings) * 1e3;
+        double fuel_val = 0.0;
+        for (const auto &a : agents) {
+            if (!a.patrol)
+                continue;
+            fuel_val += a.fuel * 45.0;
+            if (a.fuel < 40)
+                fuel_val -= (40 - a.fuel) * 140.0;
+            if (a.fuel < 15)
+                fuel_val -= (15 - a.fuel) * 320.0;
+        }
+        double road_pen = 0.0;
+        for (const auto &a : agents)
+            if (g.terrain[a.position] == "road")
+                road_pen += 8000.0;
+
+        double spread_pen = 0.0;
+        for (const auto &s : g.spots) {
+            int best_d = INF;
+            for (const auto &a : agents)
+                if (a.patrol)
+                    best_d = std::min(
+                        best_d, hex_distance(g.width, a.position, s.cell));
+            if (best_d < INF)
+                spread_pen += best_d * 20.0;
+        }
+        return fresh * 1e9 + double(day_types.size()) * 32000.0 +
+               double(servings) * 140.0 + fuel_val - road_pen - spread_pen;
+
+        double traffic_pen =
+            double(road_steps) * 18.0 + double(road_hot_cells) * 180.0;
+
+        return fresh * 1e9 + double(day_types.size()) * 32000.0 +
+               double(servings) * 140.0 + fuel_val - road_pen - spread_pen -
+               traffic_pen;
+    }
+};
+inline Result simulate(const Game &g, const Grid &grid,
+                       const Actions &actions) {
+    if (actions.size() != g.agents.size())
+        throw std::runtime_error("Action count mismatch");
+    std::vector<Timeline> lines;
+    std::vector<int> fuel;
+    for (size_t i = 0; i < g.agents.size(); ++i) {
+        const auto &a = g.agents[i];
+        int pos = a.position, t = 0;
+        Timeline line;
+        line.positions.push_back(pos);
+        line.departures.assign(g.steps + 1, 0);
+        line.arrivals.assign(g.steps + 1, -1);
+        if (a.patrol)
+            line.arrivals[0] = pos;
+        for (auto command : actions[i]) {
+            if (command.move) {
+                int target = command.value, duration = grid.times[pos];
+                if (std::find(grid.neighbors[pos].begin(),
+                              grid.neighbors[pos].end(),
+                              target) == grid.neighbors[pos].end() ||
+                    duration > g.steps - t)
+                    throw std::runtime_error("Illegal move or day overrun");
+                line.departures[t] = a.patrol ? grid.fuels[pos] : 0;
+                for (int k = 1; k < duration; ++k) {
+                    line.positions.push_back(pos);
+                    line.busy.push_back(true);
+                }
+                t += duration;
+                pos = target;
+                line.positions.push_back(pos);
+                line.busy.push_back(true);
+                line.arrivals[t] = pos;
+            } else {
+                if (command.value <= 0 || command.value > g.steps - t)
+                    throw std::runtime_error("Invalid wait");
+                for (int k = 0; k < command.value; ++k) {
+                    line.positions.push_back(pos);
+                    line.busy.push_back(false);
+                }
+                t += command.value;
+            }
+        }
+        while (t++ < g.steps) {
+            line.positions.push_back(pos);
+            line.busy.push_back(false);
+        }
+        lines.push_back(std::move(line));
+        fuel.push_back(a.patrol ? a.fuel : -1);
+    }
+    std::vector<int> stock;
+    for (const auto &s : g.spots)
+        stock.push_back(s.stock);
+    std::vector<std::set<int>> visited(g.agents.size());
+    Result result;
+    result.global_types = g.global_types;
+    result.day_types = g.day_types;
+    for (int t = 0; t <= g.steps; ++t) {
+        for (size_t i = 0; i < g.agents.size(); ++i) {
+            if (!g.agents[i].patrol)
+                continue;
+            int cell = lines[i].arrivals[t];
+            if (cell < 0)
+                continue;
+            int s = g.spot_at[cell];
+            if (s < 0 || !visited[i].insert(cell).second)
+                continue;
+            if (stock[s] > 0) {
+                --stock[s];
+                ++result.servings;
+                result.global_types.insert(g.spots[s].chain);
+                result.day_types.insert(g.spots[s].chain);
+            }
+        }
+        if (t == g.steps)
+            break;
+        for (size_t i = 0; i < g.agents.size(); ++i) {
+            int cost = lines[i].departures[t];
+            if (cost) {
+                if (fuel[i] < cost)
+                    throw std::runtime_error("Insufficient fuel");
+                fuel[i] -= cost;
+            }
+        }
+        for (size_t i = 0; i < g.agents.size(); ++i) {
+            if (!g.agents[i].patrol || lines[i].busy[t])
+                continue;
+            for (size_t j = 0; j < g.agents.size(); ++j) {
+                if (g.agents[j].patrol || lines[j].busy[t] ||
+                    lines[i].positions[t] != lines[j].positions[t])
+                    continue;
+                if (fuel[i] < g.capacity) {
+                    fuel[i] = g.capacity;
+                    result.refuels.emplace_back(
+                        Json::Array{t + 1, g.agents[i].id, g.agents[j].id,
+                                    lines[i].positions[t]});
+                }
+                break;
+            }
+        }
+    }
+    result.agents = g.agents;
+    for (size_t i = 0; i < g.agents.size(); ++i) {
+        result.agents[i].position = lines[i].positions.back();
+        result.agents[i].fuel = fuel[i];
+    }
+
+    std::vector<int> road_stay(g.terrain.size(), 0);
+    for (size_t i = 0; i < g.agents.size(); ++i) {
+        for (int t = 0; t < g.steps; ++t) {
+            int cell = lines[i].positions[t];
+            if (g.terrain[cell] == "road")
+                ++road_stay[cell];
+        }
+    }
+    for (int stay : road_stay) {
+        if (stay > 0) {
+            result.road_steps += stay;
+            if (stay >= 2)
+                ++result.road_hot_cells;
+        }
+    }
+
+    return result;
+}
+inline Json report(const Game &g, const Result &r, int tried, double elapsed) {
+    auto score = r.score(g);
+    Json::Array agents;
+    for (const auto &a : r.agents)
+        agents.emplace_back(
+            Json::Object{{"id", a.id},
+                         {"role", a.patrol ? "patrol" : "refuel"},
+                         {"position", a.position},
+                         {"fuel", a.fuel}});
+    return Json::Object{{"day", g.day},
+                        {"score", Json::Object{{"new_match_types", score[0]},
+                                               {"day_types", score[1]},
+                                               {"servings", score[2]}}},
+                        {"match_types_after_day", strings(r.global_types)},
+                        {"day_types", strings(r.day_types)},
+                        {"end_agents", agents},
+                        {"refuels", r.refuels},
+                        {"candidate_layouts_checked", tried},
+                        {"optimizer_seconds", elapsed},
+                        {"valid_locally", true},
+                        {"solver", "cpp"}};
+}
+inline Actions parse_actions(const Game &g, const Json &j) {
+    if (j.object().size() != g.agents.size())
+        throw std::runtime_error("Action agent count mismatch");
+    Actions actions;
+    for (const auto &a : g.agents) {
+        std::vector<Command> row;
+        for (const auto &c : j.at(a.id).array()) {
+            auto type = c.at("type").str();
+            if (type == "move")
+                row.push_back({true, c.at("to").integer()});
+            else if (type == "wait")
+                row.push_back({false, c.at("steps").integer()});
+            else
+                throw std::runtime_error("Unknown command type");
+        }
+        actions.push_back(std::move(row));
+    }
+    return actions;
+}
+inline Json serialize_actions(const Game &g, const Actions &actions) {
+    Json::Object out;
+    for (size_t i = 0; i < g.agents.size(); ++i) {
+        Json::Array row;
+        int pending_wait = 0;
+        auto flush_wait = [&]() {
+            if (pending_wait > 0) {
+                row.emplace_back(
+                    Json::Object{{"type", "wait"}, {"steps", pending_wait}});
+                pending_wait = 0;
+            }
+        };
+        for (auto c : actions[i]) {
+            if (c.move) {
+                flush_wait();
+                row.emplace_back(
+                    Json::Object{{"type", "move"}, {"to", c.value}});
+            } else {
+                if (c.value <= 0)
+                    throw std::runtime_error("Invalid wait while serializing");
+                pending_wait += c.value;
+            }
+        }
+        flush_wait();
+        out[g.agents[i].id] = row;
+    }
+    return out;
+}
+
+inline int direction_destination(const Game &g, int cell, int direction) {
+    if (cell < 0 || cell >= g.width * g.height || direction < 0 ||
+        direction > 5)
+        throw std::runtime_error("Invalid official direction");
+    static constexpr int even[6][2] = {{-1, 0}, {-1, 1}, {0, 1},
+                                       {1, 1},  {1, 0},  {0, -1}};
+    static constexpr int odd[6][2] = {{-1, -1}, {-1, 0}, {0, 1},
+                                      {1, 0},   {1, -1}, {0, -1}};
+    int row = cell / g.width, col = cell % g.width;
+    const auto &offset = (row % 2 == 0 ? even : odd)[direction];
+    row += offset[0];
+    col += offset[1];
+    if (row < 0 || row >= g.height || col < 0 || col >= g.width)
+        throw std::runtime_error("Official direction leaves the map");
+    return row * g.width + col;
+}
+
+inline int direction_code(const Game &g, int from, int to) {
+    for (int direction = 0; direction < 6; ++direction)
+        try {
+            if (direction_destination(g, from, direction) == to)
+                return direction;
+        } catch (const std::runtime_error &) {
+        }
+    throw std::runtime_error("Cannot encode non-adjacent official move");
+}
+
+inline Json serialize_official_actions(const Game &g, const Grid &grid,
+                                       const Actions &actions) {
+    if (actions.size() != g.agents.size())
+        throw std::runtime_error("Action count mismatch");
+    Json::Array matrix;
+    for (size_t i = 0; i < g.agents.size(); ++i) {
+        int cell = g.agents[i].position, elapsed = 0;
+        Json::Array row;
+        for (auto command : actions[i]) {
+            if (command.move) {
+                row.emplace_back(direction_code(g, cell, command.value));
+                elapsed += grid.times[cell];
+                cell = command.value;
+            } else {
+                if (command.value <= 0)
+                    throw std::runtime_error("Invalid wait");
+                elapsed += command.value;
+                if (!row.empty() && row.back().integer() < 0) {
+                    int combined = row.back().integer() - command.value;
+                    row.back() = Json(combined);
+                } else
+                    row.emplace_back(-command.value);
+            }
+        }
+        if (elapsed > g.steps)
+            throw std::runtime_error("Official actions exceed the day");
+        if (elapsed < g.steps) {
+            int wait = g.steps - elapsed;
+            if (!row.empty() && row.back().integer() < 0)
+                row.back() = Json(row.back().integer() - wait);
+            else
+                row.emplace_back(-wait);
+        }
+        matrix.emplace_back(std::move(row));
+    }
+    return matrix;
+}
+
+inline Actions parse_official_actions(const Game &g, const Grid &grid,
+                                      const Json &matrix) {
+    if (matrix.array().size() != g.agents.size())
+        throw std::runtime_error("Official action agent count mismatch");
+    Actions actions;
+    for (size_t i = 0; i < g.agents.size(); ++i) {
+        int cell = g.agents[i].position, elapsed = 0;
+        std::vector<Command> row;
+        for (const auto &item : matrix.array()[i].array()) {
+            int value = item.integer();
+            if (value < 0) {
+                if (value < -g.steps)
+                    throw std::runtime_error("Official wait exceeds the day");
+                row.push_back({false, -value});
+                elapsed -= value;
+            } else {
+                int target = direction_destination(g, cell, value);
+                row.push_back({true, target});
+                elapsed += grid.times[cell];
+                cell = target;
+            }
+            if (elapsed > g.steps)
+                throw std::runtime_error("Official actions exceed the day");
+        }
+        if (elapsed != g.steps)
+            throw std::runtime_error(
+                "Official actions must use exactly all steps");
+        actions.push_back(std::move(row));
+    }
+    return actions;
+}
+} // namespace hexudon

@@ -77,12 +77,17 @@ class Settings:
     deadline_margin: float = 2.0
     runtime_dir: str = 'runtime'
     agent_types: tuple[int, ...] | None = None
+    solver: str = 'cpp'
+    cpp_binary: str | None = None
 
     @classmethod
     def from_env(cls) -> 'Settings':
         mode = os.environ.get('HEXUDON_MODE', 'practice').strip().lower()
         if mode not in ('practice', 'active'):
             raise APIContractError('HEXUDON_MODE must be practice or active')
+        solver = os.environ.get('HEXUDON_SOLVER', 'cpp').strip().lower()
+        if solver != 'cpp':
+            raise APIContractError('Only the C++ solver is supported; remove HEXUDON_SOLVER or set it to cpp')
         token = (os.environ.get('HEXUDON_TOKEN') or os.environ.get('HEXUDON_API_KEY') or '').strip() or None
         if token and token.lower().startswith('bearer '):
             token = token[7:].strip()
@@ -103,6 +108,7 @@ class Settings:
             deadline_margin=_number('HEXUDON_DEADLINE_MARGIN', 2, minimum=0),
             runtime_dir=os.environ.get('HEXUDON_RUNTIME_DIR', 'runtime').strip() or 'runtime',
             agent_types=parse_agent_types(os.environ.get('HEXUDON_AGENT_TYPES')),
+            solver=solver, cpp_binary=os.environ.get('HEXUDON_CPP_BINARY', '').strip() or None,
         )
 
 

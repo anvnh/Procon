@@ -1,0 +1,109 @@
+#pragma once
+#include "json.hpp"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <set>
+
+namespace hexudon {
+using Clock = std::chrono::steady_clock;
+using Deadline = Clock::time_point;
+inline bool expired(Deadline end) { return Clock::now() >= end; }
+struct Spot {
+    int cell;
+    std::string chain;
+    int stock;
+};
+struct Agent {
+    std::string id;
+    int position, fuel;
+    bool patrol;
+};
+struct Command {
+    bool move;
+    int value;
+}; // destination or wait duration
+using Actions = std::vector<std::vector<Command>>; // original agent order
+struct Game {
+    int width, height, capacity, steps, day, days;
+    std::vector<std::string> terrain;
+    std::vector<Spot> spots;
+    std::vector<Agent> agents;
+    std::map<int, std::string> roads;
+    std::set<std::string> global_types, day_types;
+    std::vector<int> spot_at;
+};
+inline Game parse_game(const Json &j, bool selecting_roles = false) {
+    Game g;
+    g.width = j.at("width").integer();
+    g.height = j.at("height").integer();
+    g.capacity = j.at("fuel_capacity").integer();
+    g.steps = j.at("steps").integer();
+    g.day = j.at("day").integer();
+    g.days = j.at("days").integer();
+    if (g.width < 8 || g.width > 32 || g.height < 8 || g.height > 32 ||
+        g.capacity < 0 || g.steps < 1 || g.day < 1 || g.day > g.days)
+        throw std::runtime_error("Invalid game dimensions/resources");
+    for (const auto &t : j.at("terrain").array()) {
+        auto s = t.str();
+        if (s != "plain" && s != "road" && s != "mountain" && s != "pond")
+            throw std::runtime_error("Unknown terrain");
+        g.terrain.push_back(s);
+    }
+    int n = g.width * g.height;
+    if (int(g.terrain.size()) != n)
+        throw std::runtime_error("Invalid terrain size");
+    g.spot_at.assign(n, -1);
+    for (const auto &s : j.at("spots").array()) {
+        Spot spot{s.at("cell").integer(), s.at("chain").str(),
+                  s.at("stock").integer()};
+        if (spot.cell < 0 || spot.cell >= n ||
+            g.terrain[spot.cell] != "plain" || spot.stock < 1 ||
+            g.spot_at[spot.cell] >= 0)
+            throw std::runtime_error("Invalid spot");
+        g.spot_at[spot.cell] = int(g.spots.size());
+        g.spots.push_back(spot);
+    }
+    std::set<std::string> ids;
+    for (const auto &a : j.at("agents").array()) {
+        auto role = a.at("role").str();
+        if (role != "patrol" && role != "refuel" &&
+            !(selecting_roles && role == "unknown"))
+            throw std::runtime_error("Agent roles must be selected first");
+        Agent agent{a.at("id").str(), a.at("position").integer(),
+                    a.at("fuel").integer(), role == "patrol"};
+        if (!ids.insert(agent.id).second || agent.position < 0 ||
+            agent.position >= n || g.terrain[agent.position] == "pond" ||
+            (agent.patrol && (agent.fuel < 0 || agent.fuel > g.capacity)))
+            throw std::runtime_error("Invalid agent");
+        g.agents.push_back(agent);
+    }
+    for (const auto &[key, value] : j.at("road_conditions").object()) {
+        size_t used;
+        int cell = std::stoi(key, &used);
+        auto s = value.str();
+        if (used != key.size() || cell < 0 || cell >= n ||
+            g.terrain[cell] != "road" ||
+            (s != "smooth" && s != "congested" && s != "jam"))
+            throw std::runtime_error("Invalid traffic");
+        g.roads[cell] = s;
+    }
+    for (const auto &x : j.at("seen_global").array())
+        g.global_types.insert(x.str());
+    for (const auto &x : j.at("collected_day_types").array())
+        g.day_types.insert(x.str());
+    return g;
+}
+inline int hex_distance(int w, int a, int b) {
+    int ar = a / w, br = b / w, aq = a % w - (ar + (ar & 1)) / 2,
+        bq = b % w - (br + (br & 1)) / 2;
+    return std::max(
+        {std::abs(aq - bq), std::abs(ar - br), std::abs(aq + ar - bq - br)});
+}
+inline Json strings(const std::set<std::string> &xs) {
+    Json::Array out;
+    for (const auto &s : xs)
+        out.emplace_back(s);
+    return out;
+}
+} // namespace hexudon
