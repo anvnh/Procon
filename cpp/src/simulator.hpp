@@ -31,11 +31,16 @@ struct Result {
         if (g.day == g.days)
             return fresh * 1e9 + double(day_types.size()) * 1e6 +
                    double(servings) * 1e3;
+
+        int safe_reserve =
+            std::min(g.capacity, std::max(60, int(g.steps * 0.75)));
         double fuel_val = 0.0;
         for (const auto &a : agents) {
             if (!a.patrol)
                 continue;
-            fuel_val += a.fuel * 45.0;
+            int core_fuel = std::min(a.fuel, safe_reserve);
+            int extra_fuel = std::max(0, a.fuel - safe_reserve);
+            fuel_val += core_fuel * 42.0 + extra_fuel * 6.0;
             if (a.fuel < 40)
                 fuel_val -= (40 - a.fuel) * 140.0;
             if (a.fuel < 15)
@@ -56,14 +61,12 @@ struct Result {
             if (best_d < INF)
                 spread_pen += best_d * 20.0;
         }
-        return fresh * 1e9 + double(day_types.size()) * 32000.0 +
-               double(servings) * 140.0 + fuel_val - road_pen - spread_pen;
 
         double traffic_pen =
             double(road_steps) * 18.0 + double(road_hot_cells) * 180.0;
 
         return fresh * 1e9 + double(day_types.size()) * 32000.0 +
-               double(servings) * 140.0 + fuel_val - road_pen - spread_pen -
+               double(servings) * 220.0 + fuel_val - road_pen - spread_pen -
                traffic_pen;
     }
 };
@@ -212,6 +215,7 @@ inline Json report(const Game &g, const Result &r, int tried, double elapsed) {
                         {"candidate_layouts_checked", tried},
                         {"optimizer_seconds", elapsed},
                         {"valid_locally", true},
+                        {"validated_by", "cpp"},
                         {"solver", "cpp"}};
 }
 inline Actions parse_actions(const Game &g, const Json &j) {

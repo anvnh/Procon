@@ -1,0 +1,199 @@
+#pragma once
+#include "roles.hpp"
+
+namespace hexudon {
+inline bool is_null(const Json &j) {
+    return std::holds_alternative<std::nullptr_t>(j.value);
+}
+inline int nonnegative(const Json &j, const std::string &name, int minimum = 0) {
+    int value = j.integer();
+    if (value < minimum)
+        throw std::runtime_error(name + " is below its minimum");
+    return value;
+}
+inline std::string enum_name(const Json &j, const std::vector<std::string> &names) {
+    int value = j.integer();
+    if (value < 0 || value >= int(names.size()))
+        throw std::runtime_error("Unknown official enum value");
+    return names[value];
+}
+inline bool board_withheld(const Json &config) {
+    return (config.contains("board_withheld") &&
+            std::get<bool>(config.at("board_withheld").value)) ||
+           !config.contains("map") || is_null(config.at("map")) ||
+           !config.at("map").contains("cells") ||
+           config.at("map").at("cells").array().empty();
+}
+inline Json normalize_official(const Json &config, const Json &day,
+                               const Json &history) {
+    if (board_withheld(config))
+        throw std::runtime_error("The server has not published the board yet");
+    const auto &board = config.at("map");
+    int width = nonnegative(board.at("width"), "width", 8);
+    int height = nonnegative(board.at("height"), "height", 8);
+    const auto &rows = board.at("cells").array();
+    if (int(rows.size()) != height)
+        throw std::runtime_error("map.cells must be a height x width matrix");
+    Json::Array terrain;
+    for (const auto &row : rows) {
+        if (int(row.array().size()) != width)
+            throw std::runtime_error("map.cells must be a height x width matrix");
+        for (const auto &cell : row.array())
+            terrain.emplace_back(enum_name(cell, {"plain", "road", "mountain", "pond"}));
+    }
+    const auto &schedule = config.at("daySteps").array();
+    if (schedule.empty())
+        throw std::runtime_error("daySteps must be a nonempty list");
+    for (const auto &step : schedule)
+        nonnegative(step, "daySteps entry", 1);
+    int index = is_null(day) ? 0 : nonnegative(day.at("day"), "day");
+    if (index >= int(schedule.size()))
+        throw std::runtime_error("API day is outside daySteps");
+    if (index > 0 && is_null(history))
+        throw std::runtime_error("Day 2+ requires server-confirmed distinct_types history");
+    int capacity = nonnegative(config.at("fuelLimits"), "fuelLimits", 1);
+    const auto &starts = config.at("agents").array();
+    if (starts.size() < 3 || starts.size() > 8)
+        throw std::runtime_error("config.agents must contain 3..8 initial positions");
+    Json::Array spots, agents;
+    Json::Object roads;
+    for (const auto &spot : config.at("spots").array())
+        spots.emplace_back(Json::Object{
+            {"cell", nonnegative(spot.at("pos"), "spot.pos")},
+            {"chain", std::to_string(nonnegative(spot.at("brand"), "spot.brand"))},
+            {"stock", nonnegative(spot.at("stocks"), "spot.stocks", 1)}});
+    if (is_null(day)) {
+        for (size_t i = 0; i < starts.size(); ++i)
+            agents.emplace_back(Json::Object{
+                {"id", std::to_string(i)},
+                {"position", nonnegative(starts[i], "agent start")},
+                {"fuel", capacity}, {"role", "unknown"}});
+    } else {
+        const auto &items = day.at("agents").array();
+        if (items.size() != starts.size())
+            throw std::runtime_error("Day agent count does not match config agent order");
+        for (size_t i = 0; i < items.size(); ++i) {
+            const auto &item = items[i];
+            auto role = enum_name(item.at("kind"), {"patrol", "refuel"});
+            agents.emplace_back(Json::Object{
+                {"id", std::to_string(i)},
+                {"position", nonnegative(item.at("pos"), "agent.pos")},
+                {"fuel", role == "patrol" ? nonnegative(item.at("fuel"), "agent.fuel") : -1},
+                {"role", role}});
+        }
+        if (day.contains("traffics"))
+            for (const auto &item : day.at("traffics").array()) {
+                auto key = std::to_string(nonnegative(item.at("pos"), "traffic.pos"));
+                if (roads.count(key))
+                    throw std::runtime_error("Duplicate traffic cell");
+                roads[key] = enum_name(item.at("status"), {"smooth", "congested", "jam"});
+            }
+    }
+    std::set<std::string> seen;
+    if (!is_null(history))
+        for (const auto &item : history.array())
+            seen.insert(std::holds_alternative<std::string>(item.value) ? item.str() :
+                        std::to_string(nonnegative(item, "distinct type")));
+    return Json::Object{
+        {"width", width}, {"height", height}, {"terrain", terrain},
+        {"spots", spots}, {"agents", agents}, {"fuel_capacity", capacity},
+        {"steps", schedule[index]}, {"day", index + 1}, {"days", int(schedule.size())},
+        {"road_conditions", roads}, {"seen_global", strings(seen)},
+        {"collected_day_types", Json::Array{}}};
+}
+inline bool has_unknown_roles(const Json &game) {
+    for (const auto &agent : game.at("agents").array())
+        if (agent.at("role").str() == "unknown")
+            return true;
+    return false;
+}
+inline Json apply_role_types(const Json &game, const Json &types) {
+    auto selected = game.object();
+    auto agents = game.at("agents").array();
+    if (agents.size() != types.array().size())
+        throw std::runtime_error("Agent type count must equal agent count");
+    for (size_t i = 0; i < agents.size(); ++i) {
+        int kind = types.array()[i].integer();
+        if (kind != 0 && kind != 1)
+            throw std::runtime_error("Invalid native role type");
+        auto agent = agents[i].object();
+        agent["role"] = kind == 0 ? "patrol" : "refuel";
+        agent["fuel"] = kind == 0 ? game.at("fuel_capacity") : Json(-1);
+        agents[i] = agent;
+    }
+    selected["agents"] = agents;
+    parse_game(selected);
+    return selected;
+}
+inline Json fixed_roles(const Json &game) {
+    parse_game(game);
+    Json::Array types;
+    for (const auto &agent : game.at("agents").array())
+        types.emplace_back(agent.at("role").str() == "patrol" ? 0 : 1);
+    return Json::Object{{"types", types}, {"report", Json::Object{{"roles_fixed", true}}}};
+}
+inline Json fallback_roles(int count) {
+    if (count < 3 || count > 8)
+        throw std::runtime_error("Fallback role count must be 3..8");
+    Json::Array types;
+    for (int i = 0; i < count; ++i)
+        types.emplace_back(i + 1 == count ? 1 : 0);
+    return types;
+}
+inline Json collection_bounds(const Json &config, const Json &team) {
+    int days = int(config.at("daySteps").array().size());
+    const auto &starts = config.at("agents").array();
+    if (days < 1)
+        throw std::runtime_error("Invalid collection bound days");
+    int patrols = 0;
+    bool known = team.contains("agents") &&
+                 std::holds_alternative<Json::Array>(team.at("agents").value) &&
+                 team.at("agents").array().size() == starts.size();
+    if (known)
+        for (const auto &agent : team.at("agents").array()) {
+            if (!std::holds_alternative<Json::Object>(agent.value) ||
+                (!agent.contains("type") && !agent.contains("kind"))) {
+                known = false;
+                break;
+            }
+            const auto &role = agent.at(agent.contains("type") ? "type" : "kind");
+            auto name = std::get_if<std::string>(&role.value);
+            auto number = std::get_if<double>(&role.value);
+            if ((name && *name == "patrol") || (number && *number == 0))
+                ++patrols;
+            else if (!((name && *name == "refuel") || (number && *number == 1))) {
+                known = false;
+                break;
+            }
+        }
+    std::set<std::string> brands;
+    int spots = 0;
+    double per_day = 0;
+    for (const auto &spot : config.at("spots").array()) {
+        const auto &brand = spot.at("brand");
+        auto name = std::get_if<std::string>(&brand.value);
+        auto key = name ? *name : std::to_string(brand.integer());
+        int stock = nonnegative(spot.at("stocks"), "spot.stocks");
+        if (key.empty())
+            throw std::runtime_error("Invalid collection bound brand");
+        brands.insert(key);
+        ++spots;
+        if (known)
+            per_day += std::min(stock, patrols);
+    }
+    return Json::Object{{"max_types", int(brands.size())}, {"spot_count", spots},
+                        {"upper_bound", known ? Json(per_day * days) : Json()}};
+}
+inline void search_budget(const Json &request, int &trials, int &seed, double &seconds) {
+    trials = request.at("trials").integer();
+    double raw_seed = request.at("seed").number();
+    if (!std::isfinite(raw_seed) || raw_seed != std::floor(raw_seed))
+        throw std::runtime_error("Seed must be a finite integer");
+    double offset = request.contains("seed_offset") ? request.at("seed_offset").integer() : 0;
+    double normalized = std::fmod(raw_seed + offset, 2147483648.0);
+    seed = int(normalized < 0 ? normalized + 2147483648.0 : normalized);
+    seconds = request.at("seconds").number();
+    if (trials < 1 || trials > 100000 || !std::isfinite(seconds) || seconds <= 0 || seconds > 86400)
+        throw std::runtime_error("Invalid search budget");
+}
+} // namespace hexudon

@@ -34,8 +34,7 @@ from hexudon.api import (
 )
 from hexudon.cli import main
 from hexudon.config import Settings, effective_game_id, load_environment
-from hexudon.cpp_solver import plan_day, simulate_official
-from hexudon.profile import substitute
+from hexudon.native_bridge import plan_day, simulate_official
 from hexudon.runner import MatchRunner, choose_roles, load_checkpoint
 from hexudon.wire import confirmed_types, normalize_official
 
@@ -264,6 +263,7 @@ class ConfigurationTests(unittest.TestCase):
             tempfile.TemporaryDirectory() as folder,
             patch.dict(os.environ, {"HEXUDON_CPP_BINARY": "build/custom"}, clear=True),
             patch("hexudon.cli.validate_game") as validate,
+            patch("hexudon.cli.normalize_official", return_value={}) as normalize,
         ):
             env = Path(folder) / "empty.env"
             env.touch()
@@ -283,6 +283,7 @@ class ConfigurationTests(unittest.TestCase):
             )
             self.assertEqual(result, 0)
             self.assertEqual(validate.call_args.kwargs["binary"], "build/custom")
+            self.assertEqual(normalize.call_args.kwargs["binary"], "build/custom")
 
 
 class OfficialFormatTests(unittest.TestCase):
@@ -387,7 +388,7 @@ class OfficialFormatTests(unittest.TestCase):
         state = {
             "teams": {"7": {"distinct_types": [1, 4]}, "8": {"distinct_types": [2]}}
         }
-        self.assertEqual(confirmed_types(state, "7"), {"1", "4"})
+        self.assertEqual(confirmed_types(state, "7"), [1, 4])
         with self.assertRaises(APIContractError):
             confirmed_types(state, "9")
 
@@ -668,6 +669,13 @@ class RunnerTests(unittest.TestCase):
         team = state["teams"]["7"]
         with self.assertRaisesRegex(APIContractError, "uncertain"):
             runner._reconcile(state, team)
+        team["submit_count"] = 1
+        with (
+            patch.object(runner, "_get", side_effect=APIHTTPError(
+                "forbidden", status_code=403, method="GET")),
+            self.assertRaisesRegex(APIContractError, "uncertain"),
+        ):
+            runner._reconcile(state, team)
         self.assertEqual(runner.checkpoint["pending"]["kind"], "actions")
 
     def test_history_unavailable_never_uses_cumulative_days_as_day_index(self):
@@ -678,14 +686,74 @@ class RunnerTests(unittest.TestCase):
             "_get",
             side_effect=APIHTTPError("forbidden", status_code=403, method="GET"),
         ):
-            self.assertFalse(runner._server_submitted(team, 8))
+            self.assertFalse(runner._server_submitted(team, 8, current_day=8))
         team["submit_count"] = 1
         with patch.object(
             runner,
             "_get",
             side_effect=APIHTTPError("forbidden", status_code=403, method="GET"),
         ):
-            self.assertTrue(runner._server_submitted(team, 8))
+            self.assertTrue(runner._server_submitted(team, 8, current_day=8))
+
+    def test_reset_does_not_clear_an_uncertain_action_post(self):
+        runner = self.runner(submit=True, once=True)
+        runner.checkpoint.update(roles_sent=True, pending={
+            "kind": "actions", "body": {"day": 0},
+        })
+        with self.assertRaisesRegex(APIContractError, "uncertain"):
+            runner.run()
+        self.assertEqual(runner.checkpoint["pending"]["kind"], "actions")
+        self.assertEqual(self.server.posts, [])
+
+    def test_day_conflict_is_rechecked_against_current_state(self):
+        self.server.status = "in_progress"
+        runner = self.runner(submit=True, once=True)
+        request = runner.client.session.request
+
+        def conflict(method, url, **kwargs):
+            if url.endswith(DAY):
+                self.server.day["day"] = 1
+                return self.server.response({"detail": "Day closed"}, 409)
+            return request(method, url, **kwargs)
+
+        runner.client.session.request = conflict
+        self.assertEqual(runner.run(), "waiting")
+        self.assertEqual(self.server.posts, [])
+
+    def test_play_api_exports_payload_from_this_cycle(self):
+        self.server.status = "in_progress"
+        self.server.types_selected = True
+        runner = self.runner(once=True)
+        (runner.directory / "day-009.payload.json").write_text('{"day":9}')
+        output = Path(self.temp.name) / "play.json"
+        env = Path(self.temp.name) / "empty.env"
+        env.touch()
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("hexudon.cli.MatchRunner", return_value=runner),
+            patch("hexudon.cli.api_client", return_value=runner.client),
+        ):
+            self.assertEqual(main(["--env-file", str(env), "play-api", "--output", str(output)]), 0)
+        self.assertEqual(json.loads(output.read_text())["day"], 0)
+
+    def test_roles_api_submit_only_posts_during_selection(self):
+        env = Path(self.temp.name) / "empty.env"
+        env.touch()
+        output = Path(self.temp.name) / "roles.json"
+        role_input = Path(self.temp.name) / "input.json"
+        role_input.write_text(json.dumps(normalize_official(self.server.config, self.server.day)))
+        args = ["--env-file", str(env), "roles-api", "--submit", "--input", str(role_input),
+                "--output", str(output)]
+        settings = replace(self.settings, agent_types=None)
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch("hexudon.cli.Settings.from_env", return_value=settings),
+            patch("hexudon.cli.api_client", return_value=self.server.client()),
+        ):
+            self.assertEqual(main(args), 0)
+            self.assertEqual(main(args), 0)
+        self.assertEqual([path for path, _ in self.server.posts], [ROLES])
+        self.assertEqual(json.loads(output.read_text()), self.server.posts[0][1])
 
     def test_cumulative_submission_count_does_not_skip_later_days(self):
         original = self.server.state
@@ -703,7 +771,7 @@ class RunnerTests(unittest.TestCase):
     def test_stale_day_is_not_posted(self):
         self.server.status = "in_progress"
         self.server.types_selected = True
-        from hexudon.cpp_solver import plan_day
+        from hexudon.native_bridge import plan_day
 
         def changed_day(game, **kwargs):
             plan = plan_day(game, **kwargs)
@@ -742,12 +810,12 @@ class RunnerTests(unittest.TestCase):
     def test_active_deadline_prefers_state_countdown_over_stale_day_timestamp(self):
         self.settings = replace(self.settings, mode="active", game_id="sample:7")
         runner = self.runner(submit=True, once=True, confirm_active=True)
-        remaining = runner._active_day_remaining(
-            {"day_deadline_in": 12}, {"endsAt": 1}, time.monotonic()
-        )
+        remaining = runner._timing(
+            {"day_deadline_in": 12}, "day_deadline_in", time.monotonic(), {"endsAt": 1}
+        )["remaining"]
         self.assertGreater(remaining, 11.9)
         with self.assertRaisesRegex(APIContractError, "finite number"):
-            runner._countdown(
+            runner._timing(
                 {"day_deadline_in": True}, "day_deadline_in", time.monotonic()
             )
 

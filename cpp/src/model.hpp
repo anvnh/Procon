@@ -78,7 +78,9 @@ inline Game parse_game(const Json &j, bool selecting_roles = false) {
             throw std::runtime_error("Invalid agent");
         g.agents.push_back(agent);
     }
-    for (const auto &[key, value] : j.at("road_conditions").object()) {
+    const Json empty_object = Json::Object{}, empty_array = Json::Array{};
+    for (const auto &[key, value] :
+         (j.contains("road_conditions") ? j.at("road_conditions") : empty_object).object()) {
         size_t used;
         int cell = std::stoi(key, &used);
         auto s = value.str();
@@ -88,9 +90,9 @@ inline Game parse_game(const Json &j, bool selecting_roles = false) {
             throw std::runtime_error("Invalid traffic");
         g.roads[cell] = s;
     }
-    for (const auto &x : j.at("seen_global").array())
+    for (const auto &x : (j.contains("seen_global") ? j.at("seen_global") : empty_array).array())
         g.global_types.insert(x.str());
-    for (const auto &x : j.at("collected_day_types").array())
+    for (const auto &x : (j.contains("collected_day_types") ? j.at("collected_day_types") : empty_array).array())
         g.day_types.insert(x.str());
     return g;
 }

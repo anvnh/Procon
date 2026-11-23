@@ -1,6 +1,6 @@
 """Reproducible native solver benchmark. Not organizer leaderboard results.
 
-Usage: python benchmarks/compare.py --maps 30 --output benchmarks/results.json
+Usage: python benchmarks/compare.py --maps 30
 """
 from __future__ import annotations
 import argparse
@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
-from hexudon.cpp_solver import plan_day
+from hexudon.native_bridge import plan_day
 
 
 def generate(seed:int) -> dict:

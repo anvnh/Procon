@@ -1,4 +1,4 @@
-#include "roles.hpp"
+#include "runtime.hpp"
 #include <iostream>
 #include <iterator>
 
@@ -9,42 +9,76 @@ int main() {
                           std::istreambuf_iterator<char>()};
         auto request = JsonParser(input).parse();
         auto operation = request.at("operation").str();
-        if (operation == "fallback_roles") {
-            int count = request.at("agent_count").integer();
-            if (count < 3 || count > 8)
-                throw std::runtime_error("Fallback role count must be 3..8");
-            Json::Array types;
-            for (int i = 0; i < count; ++i)
-                types.emplace_back(i + 1 == count ? 1 : 0);
-            std::cout << Json(Json::Object{{"types", types}}).dump() << '\n';
+        if (operation == "timing" || operation == "retry_policy" ||
+            operation == "collection_summary" || operation == "official_plan" ||
+            operation == "neutral_agents" || operation == "validate_runtime") {
+            Json response = operation == "timing" ? timing(request)
+                : operation == "retry_policy" ? retry_policy(request)
+                : operation == "collection_summary" ? collection_summary(request)
+                : operation == "official_plan" ? official_plan(request.at("game"), request.at("plan"), request.at("game_id"))
+                : operation == "neutral_agents" ? neutral_agents(request.at("game"), request.at("commands"))
+                : validate_runtime(request);
+            // These operations may return arrays; wrap them for the transport.
+            std::cout << Json(Json::Object{{"result", response}}).dump() << '\n';
             return 0;
         }
-        if (operation == "collection_bounds") {
-            int days = request.at("days").integer();
-            int patrols = request.at("patrols").integer();
-            if (days < 1 || patrols < -1)
-                throw std::runtime_error("Invalid collection bound inputs");
-            std::set<std::string> brands;
-            int spots = 0, per_day = 0;
-            for (const auto &item : request.at("spots").array()) {
-                auto brand = item.at("brand").str();
-                int stock = item.at("stock").integer();
-                if (brand.empty() || stock < 0)
-                    throw std::runtime_error("Invalid collection bound spot");
-                brands.insert(brand);
-                ++spots;
-                if (patrols >= 0)
-                    per_day += std::min(stock, patrols);
-            }
-            Json upper;
-            if (patrols >= 0)
-                upper = Json(per_day * days);
+        if (operation == "normalize_official") {
+            std::cout << normalize_official(request.at("config"), request.at("day_data"),
+                                            request.at("seen_global")).dump() << '\n';
+            return 0;
+        }
+        if (operation == "prepare_game") {
+            const auto &game = request.at("game");
+            int trials, seed;
+            double seconds;
+            search_budget(request, trials, seed, seconds);
+            bool unknown = has_unknown_roles(game);
+            auto selection = unknown ? select_roles(parse_game(game, true), trials, seed, seconds)
+                                     : fixed_roles(game);
             std::cout << Json(Json::Object{
-                             {"max_types", int(brands.size())},
-                             {"spot_count", spots},
-                             {"upper_bound", upper}})
-                             .dump()
-                      << '\n';
+                {"game", unknown ? apply_role_types(game, selection.at("types")) : game},
+                {"role_selection", selection.at("report")}}).dump() << '\n';
+            return 0;
+        }
+        if (operation == "choose_roles") {
+            const auto &config = request.at("config");
+            int count = int(config.at("agents").array().size());
+            if (count < 3 || count > 8)
+                throw std::runtime_error("Config must contain 3..8 initial agent positions");
+            Json response;
+            if (!is_null(request.at("types"))) {
+                const auto &types = request.at("types").array();
+                if (int(types.size()) != count)
+                    throw std::runtime_error("HEXUDON_AGENT_TYPES count must equal the number of agents");
+                for (const auto &kind : types)
+                    if (kind.integer() != 0 && kind.integer() != 1)
+                        throw std::runtime_error("Invalid native role type");
+                response = Json::Object{{"types", types}, {"reason", "configured in .env/CLI"}};
+            } else if (!is_null(optional(request, "role_input"))) {
+                const auto &input = request.at("role_input");
+                const auto game = parse_game(input, true);
+                if (int(game.agents.size()) != count)
+                    throw std::runtime_error("Role input agent count does not match the server config");
+                int trials, seed;
+                double seconds;
+                search_budget(request, trials, seed, seconds);
+                auto selected = has_unknown_roles(input) ? select_roles(game, trials, seed, seconds)
+                                                        : fixed_roles(input);
+                response = Json::Object{{"types", selected.at("types")},
+                    {"reason", "selected from normalized input"}};
+            } else if (board_withheld(config)) {
+                response = Json::Object{{"types", fallback_roles(count)},
+                    {"reason", "board withheld: C++ fallback uses one refuel car (last agent)"}};
+            } else {
+                int trials, seed;
+                double seconds;
+                search_budget(request, trials, seed, seconds);
+                auto game = normalize_official(config, Json(), Json());
+                auto selected = select_roles(parse_game(game, true), std::min(3, trials), seed, seconds);
+                response = Json::Object{{"types", selected.at("types")},
+                    {"reason", "selected by the C++ role planner"}};
+            }
+            std::cout << response.dump() << '\n';
             return 0;
         }
         auto game = parse_game(request.at("game"), operation == "roles");
@@ -52,14 +86,13 @@ int main() {
             std::cout << Json(Json::Object{{"valid", true}}).dump() << '\n';
         } else if (operation == "plan" || operation == "roles" ||
                    operation == "rollout") {
-            int trials = request.at("trials").integer(),
-                seed = request.at("seed").integer();
-            double seconds = request.at("seconds").number();
-            if (trials < 1 || trials > 100000 || !std::isfinite(seconds) ||
-                seconds <= 0 || seconds > 86400)
-                throw std::runtime_error("Invalid search budget");
+            int trials, seed;
+            double seconds;
+            search_budget(request, trials, seed, seconds);
             Json response = operation == "roles"
-                                ? select_roles(game, trials, seed, seconds)
+                                ? (has_unknown_roles(request.at("game"))
+                                       ? select_roles(game, trials, seed, seconds)
+                                       : fixed_roles(request.at("game")))
                             : operation == "rollout"
                                 ? rollout(game, trials, seed, seconds)
                                 : plan_day(game, trials, seed, seconds);

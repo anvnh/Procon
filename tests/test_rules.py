@@ -2,9 +2,8 @@ import json
 import random
 import unittest
 
-from hexudon.cpp_solver import plan_day, select_roles
+from hexudon.native_bridge import plan_day, select_roles
 from hexudon.api import APIContractError, validate_post_body
-from hexudon.profile import normalize_wire, substitute
 from hexudon.wire import normalize_official
 
 
@@ -98,32 +97,6 @@ class AdapterTests(unittest.TestCase):
             plan_day(g, seconds=.1)
         g['road_conditions']={'10':'congested'}
         plan_day(g, seconds=.1)
-
-    def test_substitution_does_not_convert_lists_to_strings(self):
-        template={'n':'$game_id','roles':'$agent_roles','count':2}
-        self.assertEqual(substitute(template,{'game_id':'x','agent_roles':['patrol','refuel']}),
-                         {'n':'x','roles':['patrol','refuel'],'count':2})
-        with self.assertRaises(APIContractError):
-            substitute({'bad':'$not_a_real_field'},{'game_id':'x'})
-
-    def test_explicit_mapping(self):
-        data={'meta':{'board':{'w':8,'h':8,'terrain':['plain']*64,
-                               'spots':[{'cell':1,'chain':'A','stock':1}]}},
-              'settings':{'fuel':6,'days':5}}
-        day={'payload':{'vehicles':[{'id':'p','position':0,'role':'patrol','fuel':6}],
-                        'steps':8,'day':1}}
-        mapping={'normalized_fields':{'width':'config.meta.board.w',
-                                      'height':'config.meta.board.h',
-                                      'terrain':'config.meta.board.terrain',
-                                      'spots':'config.meta.board.spots',
-                                      'agents':'day.payload.vehicles',
-                                      'fuel_capacity':'config.settings.fuel',
-                                      'steps':'day.payload.steps',
-                                      'day':'day.payload.day',
-                                      'days':'config.settings.days'}}
-        norm=normalize_wire(data,day,mapping)
-        self.assertEqual(norm['width'],8)
-        self.assertEqual(norm['spots'][0]['chain'],'A')
 
 
 if __name__=='__main__':

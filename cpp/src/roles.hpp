@@ -123,7 +123,7 @@ inline Json rollout(Game projection, int trials, int seed, double seconds) {
     Json::Array reports;
     int daily_types = 0, servings = 0;
     for (int day = projection.day; day <= projection.days; ++day) {
-        auto response = plan_day(projection, trials, seed + day, seconds);
+        auto response = plan_day(projection, trials, int((unsigned(seed) + unsigned(day)) & 0x7fffffffU), seconds);
         auto actions = parse_actions(projection, response.at("actions"));
         Grid grid(projection);
         auto result = simulate(projection, grid, actions);

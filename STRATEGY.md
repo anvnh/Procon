@@ -191,7 +191,7 @@ Mỗi map 8×8, 18 spot với 9 loại franchise, 4 agents (3 Patrol + 1 Refueli
 
 **Giới hạn của benchmark:** Đây chỉ là mẫu bản đồ tự sinh, không đại diện chắc chắn cho phân phối bản đồ chính thức. Trong bộ này cả hai đều đạt 9/9 loại, nên phần cải thiện xuất hiện ở số phần, không phải mục tiêu số loại. Cần lặp benchmark với bản đồ quy mô lớn, độ nhiên liệu thấp, vị trí spot thưa và nhiều ngày.
 
-Kết quả lịch sử của phiên bản Python nằm trong `benchmarks/results.json`; không còn tái lập bằng backend Python đã bỏ. Script `python benchmarks/compare.py --maps 30` hiện đo solver C++ và ghi dữ liệu mới vào `/tmp/hexudon-benchmark.json`.
+Bảng trên ghi kết quả từ phiên bản Python cũ. Lệnh `python benchmarks/compare.py --maps 30` đo solver C++ hiện tại và ghi kết quả mới vào `/tmp/hexudon-benchmark.json`.
 
 ### C. Ví dụ 1 ngày trong dự án
 

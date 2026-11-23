@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from pathlib import Path
 import time
 
@@ -11,8 +10,8 @@ from .api import (Client, APIContractError, APIHTTPError, APITransportError,
                   CONFIG, DAY, ROLES, STATE, RESULT, REPLAY, ACTIVE_ACTIONS,
                   PRACTICE_ACTIONS, ACTIONS_HISTORY, validate_post_body)
 from .config import Settings, effective_game_id
-from .cpp_solver import (binary_path, collection_bounds, fallback_roles,
-                         plan_day, select_roles)
+from .native_bridge import (binary_path, request_native, choose_official_roles,
+                            plan_day)
 from .wire import (normalize_official, confirmed_types, team_snapshot,
                    official_plan)
 
@@ -71,38 +70,31 @@ def load_checkpoint(path: Path) -> dict:
     return checkpoint
 
 
-def choose_roles(config: dict, settings: Settings, *, seconds: float | None = None):
-    starts = config.get('agents')
-    if not isinstance(starts, list) or not 3 <= len(starts) <= 8:
-        raise APIContractError('Config must contain 3..8 initial agent positions')
-    if settings.agent_types is not None:
-        if len(settings.agent_types) != len(starts):
-            raise APIContractError('HEXUDON_AGENT_TYPES count must equal the number of agents')
-        return list(settings.agent_types), 'configured in .env/CLI'
-    board = config.get('map')
-    if config.get('board_withheld') or not isinstance(board, dict) or not board.get('cells'):
-        return fallback_roles(len(starts), binary=settings.cpp_binary), \
-            'board withheld: C++ fallback uses one refuel car (last agent)'
-    game = normalize_official(config)
-    types, _ = select_roles(game, trials=min(3, settings.trials), seed=settings.seed,
-                            seconds=seconds if seconds is not None else settings.seconds,
-                            binary=settings.cpp_binary)
-    return types, 'selected by the C++ role planner'
+def choose_roles(config: dict, settings: Settings, *, seconds: float | None = None,
+                 role_input: dict | None = None):
+    result = choose_official_roles(
+        config, types=settings.agent_types, trials=settings.trials, seed=settings.seed,
+        seconds=seconds if seconds is not None else settings.seconds,
+        role_input=role_input, binary=settings.cpp_binary)
+    return result['types'], result['reason']
 
 
 class MatchRunner:
     def __init__(self, settings: Settings, client: Client, *, submit: bool = False,
                  once: bool = False, confirm_active: bool = False,
-                 openapi_file: str | None = None, log=print):
+                 openapi_file: str | None = None, roles_only: bool = False,
+                 role_input: dict | None = None, log=print):
         if submit and settings.mode == 'active' and not confirm_active:
             raise APIContractError('Active submissions require --confirm-active')
-        if (not math.isfinite(settings.seconds) or settings.seconds <= 0 or settings.trials < 1 or
-                not math.isfinite(settings.poll_seconds) or settings.poll_seconds <= 0):
-            raise APIContractError('seconds, trials and poll interval must be positive')
         self.settings, self.client = settings, client
         # Resolve the native executable before any game request/submission.
         binary_path(settings.cpp_binary)
+        self._native('validate_runtime', trials=settings.trials, seed=settings.seed,
+                     seconds=settings.seconds, poll_seconds=settings.poll_seconds,
+                     margin=settings.deadline_margin)
         self.submit, self.once, self.log = submit, once, log
+        self.roles_only, self.role_input = roles_only, role_input
+        self.payload_path: Path | None = None
         self.game_id = effective_game_id(settings.game_id, settings.team_id, settings.mode)
         identity = f'{settings.base_url}|{self.game_id}|{settings.team_id}|{settings.mode}'
         self.directory = Path(settings.runtime_dir) / hashlib.sha256(identity.encode()).hexdigest()[:16]
@@ -124,27 +116,15 @@ class MatchRunner:
     def _get(self, endpoint):
         return self.client.request('GET', endpoint, params={'game_id': self.game_id})
 
-    @staticmethod
-    def _countdown(state, field, observed_at):
-        value = state.get(field)
-        if value is None:
-            return None
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-            raise APIContractError(f'GET /state field {field} must be a finite number or null')
-        return float(value) - (time.monotonic() - observed_at)
+    def _native(self, operation, **values):
+        return request_native({'operation': operation, **values},
+                              binary=self.settings.cpp_binary)['result']
 
-    def _active_day_remaining(self, state, day_data, observed_at):
-        """Prefer the fresh state countdown; use the absolute day timestamp as fallback."""
-        remaining = self._countdown(state, 'day_deadline_in', observed_at)
-        if remaining is not None:
-            return remaining
-        ends_at = day_data.get('endsAt')
-        if ends_at is None:
-            return None
-        if (isinstance(ends_at, bool) or not isinstance(ends_at, (int, float)) or
-                not math.isfinite(ends_at)):
-            raise APIContractError('GET /day field endsAt must be a finite Unix timestamp or null')
-        return float(ends_at) - self.client.server_now()
+    def _timing(self, state, field, observed_at, day_data=None):
+        return self._native('timing', state=state, field=field, observed_at=observed_at,
+                            now=time.monotonic(), ends_at=(day_data or {}).get('endsAt'),
+                            clock=self.client.clock_samples(), seconds=self.settings.seconds,
+                            margin=self.settings.deadline_margin)
 
     def _wait(self, message):
         if message != self._message:
@@ -181,7 +161,7 @@ class MatchRunner:
         if pending['kind'] == 'roles' and team.get('types_selected'):
             self.checkpoint['roles_sent'] = True
         elif pending['kind'] == 'actions' and self._server_submitted(
-                team, pending['body']['day']):
+                team, pending['body']['day'], current_day=state.get('day')):
             # A day transition alone does not prove that the uncertain POST was
             # accepted: the server may simply have closed the day without it.
             self._mark_submitted(pending['body']['day'])
@@ -191,10 +171,7 @@ class MatchRunner:
         self.checkpoint['pending'] = None
         self._save()
 
-    def _server_submitted(self, team, wire_day):
-        count = team.get('submit_count')
-        if count is not None and (type(count) is not int or count < 0):
-            raise APIContractError('Team submit_count must be a nonnegative integer')
+    def _server_submitted(self, team, wire_day, *, current_day):
         # Query history even when the state counter is zero: state and history
         # can be observed on opposite sides of a server update.
         try:
@@ -202,11 +179,16 @@ class MatchRunner:
         except APIHTTPError as exc:
             if exc.status_code not in (403, 404, 409):
                 raise
+            if wire_day != current_day:
+                return False
+            count = team.get('submit_count')
             if count is None:
                 raise APIContractError(
                     'Cannot determine whether this day was submitted: action history and '
                     'submit_count are both unavailable'
                 ) from exc
+            if type(count) is not int or count < 0:
+                raise APIContractError('Team submit_count must be a nonnegative integer')
             # submit_count is the only current-day evidence available here.
             # days_submitted is a cumulative submission total and must not be
             # compared with a zero-based day index.
@@ -237,7 +219,6 @@ class MatchRunner:
         self.log('Practice was reset/rewound: server has no submissions; cleared stale local day markers.')
 
     def _post(self, endpoint, body, kind):
-        validate_post_body(self.spec, endpoint, body)
         self.checkpoint['pending'] = {'kind': kind, 'body': body}
         self._save()
         try:
@@ -264,93 +245,38 @@ class MatchRunner:
         self._save()
         return response
 
-    def _max_collected_types_in_day(self, expected_days):
-        """Use resolved server days, never predictions or cumulative type totals."""
+    def _print_collection_totals(self, state, result):
         try:
             replay = self._get(REPLAY)
         except APIHTTPError as exc:
-            if exc.status_code in (403, 404, 409):
-                return None
-            raise
-        days = replay.get('days')
-        if not isinstance(days, list):
-            return None
-        counts = {}
-        for day in days:
-            if not isinstance(day, dict) or type(day.get('day')) is not int:
-                return None
-            index = day['day']
-            if index in counts or not 0 <= index < expected_days:
-                return None
-            teams = day.get('teams')
-            if not isinstance(teams, list):
-                return None
-            own = next((team for team in teams if isinstance(team, dict) and
-                        str(team.get('team_id')) == str(self.settings.team_id)), None)
-            count = own.get('types') if own else None
-            if isinstance(count, list):
-                count = len(set(map(str, count)))
-            if type(count) is not int or count < 0:
-                return None
-            counts[index] = count
-        if set(counts) != set(range(expected_days)):
-            return None
-        write_json(self.directory / 'daily-results.json',
-                   [{'day': day, 'types': counts[day]} for day in sorted(counts)])
-        return max(counts.values(), default=0)
-
-    def _print_collection_totals(self, state, result):
-        config = self._config()
-        team = team_snapshot(state, self.settings.team_id)
-        detail = result.get('detail', {}).get(str(self.settings.team_id), {})
-        types = detail.get('distinct_types', team.get('distinct_types'))
-        if isinstance(types, list):
-            types = len(set(map(str, types)))
-        servings = detail.get('total_servings', team.get('total_servings'))
-        if any(type(value) is not int or value < 0 for value in (types, servings)):
-            raise APIContractError('Final team scores must contain nonnegative distinct_types and total_servings')
-
-        # Spots/brands are fixed and stock resets daily. A patrol can collect
-        # only once per spot/day; refuel cars cannot collect at all.
-        raw_spots = config.get('spots')
-        day_steps = config.get('daySteps')
-        initial_agents = config.get('agents')
-        if not isinstance(raw_spots, list) or not isinstance(day_steps, list):
-            raise APIContractError('Config must contain spots and daySteps arrays')
-        if not isinstance(initial_agents, list):
-            raise APIContractError('Config must contain an agents array')
-        days = len(day_steps)
-        max_daily_types = self._max_collected_types_in_day(days)
-
-        agents = team.get('agents')
-        patrols = 0
-        roles_known = False
-        if isinstance(agents, list) and len(agents) == len(initial_agents):
-            roles_known = True
-            for agent in agents:
-                role = agent.get('type', agent.get('kind')) if isinstance(agent, dict) else None
-                if role == 'patrol' or type(role) is int and role == 0:
-                    patrols += 1
-                elif role != 'refuel' and not (type(role) is int and role == 1):
-                    roles_known = False
-                    break
-        bounds = collection_bounds(raw_spots, patrols if roles_known else None, days,
-                                   binary=self.settings.cpp_binary)
-        self.log(f'Loại (đã thu thập/tổng): {types}/{bounds["max_types"]}')
-        daily_text = str(max_daily_types) if max_daily_types is not None else 'chưa có đủ dữ liệu server'
+            if exc.status_code not in (403, 404, 409):
+                raise
+            replay = None
+        summary = self._native('collection_summary', config=self._config(),
+                               team=team_snapshot(state, self.settings.team_id),
+                               result=result, replay=replay, team_id=self.settings.team_id)
+        bounds = summary['bounds']
+        daily = summary['replay']
+        if daily['daily_results'] is not None:
+            write_json(self.directory / 'daily-results.json', daily['daily_results'])
+        self.log(f'Loại (đã thu thập/tổng): {summary["types"]}/{bounds["max_types"]}')
+        daily_text = daily['maximum'] if daily['maximum'] is not None else 'chưa có đủ dữ liệu server'
         self.log(f'Tổng số loại tối đa đã thu thập 1 ngày: {daily_text}')
-        self.log(f'Tổng thu thập: {servings} suất')
+        self.log(f'Tổng thu thập: {summary["servings"]} suất')
         if bounds['upper_bound'] is not None:
             self.log(f'Tổng số quán: {bounds["spot_count"]} -> tổng tối đa: {bounds["upper_bound"]}')
         else:
             self.log(f'Tổng số quán: {bounds["spot_count"]} -> tổng tối đa: chưa xác định (thiếu vai trò xe)')
 
     def tick(self):
+        self.payload_path = None
         state = self._get(STATE)
         state_at = time.monotonic()
         write_json(self.directory / 'state.json', state)
         status = state.get('status')
         if status == 'finished':
+            if self.roles_only:
+                return self._wait('The match has finished.')
             result = self._get(RESULT)
             write_json(self.directory / 'result.json', result)
             self.log(f'Match finished. Results: {self.directory}')
@@ -362,10 +288,13 @@ class MatchRunner:
         config = self._config()
         # A reset re-opens selection and removes the old team's choice/history.
         if (status == 'selecting_agents' and team.get('types_selected') is False and
+                not self.checkpoint.get('pending') and
                 (self.checkpoint['submitted_days'] or self.checkpoint.get('roles_sent'))):
             self.checkpoint = {'startsAt': config.get('startsAt'), 'submitted_days': [], 'pending': None}
             self._save()
         self._reconcile(state, team)
+        if self.roles_only and status != 'selecting_agents':
+            return self._wait('The match is outside the agent selection phase.')
         if status == 'selecting_agents':
             if (state.get('selection_opens_in') or 0) > 0:
                 return self._wait('Waiting for the agent selection window to open...')
@@ -373,78 +302,98 @@ class MatchRunner:
                 return self._wait('Agent types selected. Waiting for day 1...')
             seconds = self.settings.seconds
             if self.settings.mode == 'active':
-                remaining = self._countdown(state, 'selection_deadline_in', state_at)
+                timing = self._timing(state, 'selection_deadline_in', state_at)
+                remaining = timing['remaining']
                 if remaining is None:
                     raise APIContractError('Active game is missing its agent selection deadline')
-                seconds = min(seconds, remaining - self.settings.deadline_margin)
-                if seconds <= 0:
+                seconds = timing['seconds']
+                if not timing['open']:
                     return self._wait('Agent selection window is closing; waiting for server state...')
-            types, reason = choose_roles(config, self.settings, seconds=seconds)
+            types, reason = choose_roles(config, self.settings, seconds=seconds,
+                                         role_input=self.role_input)
             body = {'game_id': self.game_id, 'types': types}
             validate_post_body(self.spec, ROLES, body)
-            write_json(self.directory / 'roles.payload.json', body)
+            payload_path = self.directory / 'roles.payload.json'
+            write_json(payload_path, body)
             self.log(f'Agent types: {types} ({reason})')
             if self.submit:
                 fresh = self._get(STATE)
                 fresh_at = time.monotonic()
-                fresh_team = team_snapshot(fresh, self.settings.team_id)
-                if fresh.get('status') != 'selecting_agents' or fresh_team.get('types_selected'):
+                if fresh.get('status') != 'selecting_agents' or (fresh.get('selection_opens_in') or 0) > 0:
+                    return self._wait('Selection state changed; refreshing...')
+                if team_snapshot(fresh, self.settings.team_id).get('types_selected'):
                     return self._wait('Selection state changed; refreshing...')
                 if self.settings.mode == 'active':
-                    remaining = self._countdown(fresh, 'selection_deadline_in', fresh_at)
-                    if remaining is None or remaining <= self.settings.deadline_margin:
+                    timing = self._timing(fresh, 'selection_deadline_in', fresh_at)
+                    if not timing['open']:
                         return self._wait('No time remains to submit agent types.')
                 self._post(ROLES, body, 'roles')
                 self.log('Agent types accepted by the server.')
             else:
                 self.log(f'DRY RUN: {self.directory / "roles.payload.json"}')
+            self.payload_path = payload_path
             return 'roles'
 
-        day_data = self._get(DAY)
+        try:
+            day_data = self._get(DAY)
+        except APIHTTPError as exc:
+            if exc.status_code != 409:
+                raise
+            fresh = self._get(STATE)
+            if fresh.get('status') == status and fresh.get('day') == state.get('day'):
+                raise
+            return self._wait('Day changed while fetching data; refreshing...')
         wire_day = day_data.get('day')
         if type(wire_day) is not int or wire_day < 0:
             raise APIContractError('GET /day must contain a zero-based integer day')
         if state.get('day') != wire_day:
             return self._wait('Day changed while fetching data; refreshing...')
         self._refresh_practice_checkpoint(team, wire_day)
-        if wire_day in self.checkpoint['submitted_days'] or self._server_submitted(team, wire_day):
-            return self._wait(f'Day {wire_day + 1} already submitted. Waiting for the next day...')
-        game = normalize_official(config, day_data, seen_global=confirmed_types(state, self.settings.team_id))
+        if wire_day in self.checkpoint['submitted_days'] or self._server_submitted(
+                team, wire_day, current_day=state.get('day')):
+            return self._wait(f'API day {wire_day} already submitted. Waiting for the next day...')
+        game = normalize_official(config, day_data, seen_global=confirmed_types(state, self.settings.team_id),
+                                  binary=self.settings.cpp_binary)
         seconds = self.settings.seconds
         if self.settings.mode == 'active':
-            remaining = self._active_day_remaining(state, day_data, state_at)
+            timing = self._timing(state, 'day_deadline_in', state_at, day_data)
+            remaining = timing['remaining']
             if remaining is None:
                 raise APIContractError('Active game is missing its day deadline')
-            seconds = min(seconds, remaining - self.settings.deadline_margin)
-            if seconds <= 0:
+            seconds = timing['seconds']
+            if not timing['open']:
                 return self._wait('Day deadline is too close; waiting for the next day...')
         plan = plan_day(game, binary=self.settings.cpp_binary, trials=self.settings.trials,
-                        seed=self.settings.seed + wire_day, seconds=seconds)
+                        seed=self.settings.seed, seed_offset=wire_day, seconds=seconds)
         report = plan['report']
-        body = official_plan(game, plan, self.game_id)
+        body = official_plan(game, plan, self.game_id, binary=self.settings.cpp_binary)
         endpoint = PRACTICE_ACTIONS if self.settings.mode == 'practice' else ACTIVE_ACTIONS
         validate_post_body(self.spec, endpoint, body)
         write_json(self.directory / f'day-{wire_day:03d}.input.json', day_data)
-        write_json(self.directory / f'day-{wire_day:03d}.payload.json', body)
+        payload_path = self.directory / f'day-{wire_day:03d}.payload.json'
+        write_json(payload_path, body)
         write_json(self.directory / f'day-{wire_day:03d}.report.json', report)
         self.log(f'Day {game["day"]}: {report["score"]}; payload: {self.directory / f"day-{wire_day:03d}.payload.json"}')
         if not self.submit:
             self.log('DRY RUN: no game requests were POSTed.')
+            self.payload_path = payload_path
             return 'planned'
         fresh = self._get(STATE)
         fresh_at = time.monotonic()
-        fresh_team = team_snapshot(fresh, self.settings.team_id)
         if fresh.get('status') != 'in_progress' or fresh.get('day') != wire_day:
             return self._wait('Day closed during planning; discarding the stale payload...')
-        if self._server_submitted(fresh_team, wire_day):
+        fresh_team = team_snapshot(fresh, self.settings.team_id)
+        if self._server_submitted(fresh_team, wire_day, current_day=fresh.get('day')):
             return self._wait('The server already has a submission for this day.')
         if self.settings.mode == 'active':
-            remaining = self._active_day_remaining(fresh, day_data, fresh_at)
+            timing = self._timing(fresh, 'day_deadline_in', fresh_at, day_data)
+            remaining = timing['remaining']
             if remaining is None:
                 return self._wait('Cannot confirm the current day deadline; not submitting.')
-            if remaining <= self.settings.deadline_margin:
+            if not timing['open']:
                 return self._wait('No time remains to submit this plan.')
         self._post(endpoint, body, 'actions')
+        self.payload_path = payload_path
         # History always comes from subsequent GET /state, never from this prediction.
         predicted_servings = report.get('score', {}).get('servings', '?')
         self.log(f'Day {game["day"]}: submission acknowledged; predicted servings {predicted_servings}.')
@@ -461,9 +410,10 @@ class MatchRunner:
                             exc.status_code in (429, 500, 502, 503, 504))
                 if not retryable or self.once or failures >= 4:
                     raise
-                failures += 1
-                delay = min(30, max(self.settings.poll_seconds * 2 ** failures,
-                                    getattr(exc, 'retry_after', None) or 0))
+                retry = self._native('retry_policy', failures=failures,
+                                     poll_seconds=self.settings.poll_seconds,
+                                     retry_after=getattr(exc, 'retry_after', None))
+                failures, delay = retry['failures'], retry['delay']
                 self.log(f'Temporary GET failure; retrying in {delay:g}s ({failures}/4).')
                 time.sleep(delay)
                 continue

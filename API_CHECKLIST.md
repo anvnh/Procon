@@ -34,7 +34,7 @@ OpenAPI hiện không khai báo schema chi tiết cho response GET; phần chu�
 ## Đã triển khai
 
 - `.env.example` chứa thông tin kết nối và tùy chỉnh; `.env` được tự nạp và bỏ qua trong Git.
-- Adapter chính thức mặc định, không cần tự viết profile mapping.
+- Adapter dùng định dạng API chính thức của HEXUDON.
 - Lịch sử loại udon lấy từ `state.teams[TEAM_ID].distinct_types`.
 - Chọn vai trò, lấy ngày, lập kế hoạch, nộp và đọc kết quả qua `run-api`.
 - Dry-run mặc định; `--submit` gửi thật; Active cần `--confirm-active`.

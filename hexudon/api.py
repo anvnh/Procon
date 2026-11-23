@@ -1,6 +1,6 @@
 """HTTP client, transport errors and live OpenAPI validation.
 
-Official JSON is in wire.py, custom profiles in profile.py, orchestration in runner.py.
+The official JSON adapter lives in wire.py. The API workflow lives in runner.py.
 """
 from __future__ import annotations
 import json
@@ -47,18 +47,17 @@ def _json_dumps(data: Any) -> str:
 
 class Client:
     def __init__(self, base_url: str = BASE_URL, token: str | None = None,
-                 timeout: float = 15, auth_header: str = 'Authorization',
-                 auth_scheme: str = 'Bearer'):
+                 timeout: float = 15):
         import requests
         self.session = requests.Session()
         self.base_url = base_url.rstrip('/')
         self.timeout = timeout
         self._token = token
-        self.clock_offset = 0.0
+        self.server_timestamp = None
+        self.server_observed_at = None
         self.session.headers['Accept'] = 'application/json'
         if token:
-            self.session.headers[auth_header] = (
-                (auth_scheme + ' ' if auth_scheme else '') + token)
+            self.session.headers['Authorization'] = f'Bearer {token}'
 
     def request(self, method: str, endpoint: str, *, params=None, body=None):
         if method not in ('GET', 'POST'):
@@ -74,7 +73,8 @@ class Client:
                                     method=method) from exc
         if response.headers.get('Date'):
             try:
-                self.clock_offset = parsedate_to_datetime(response.headers['Date']).timestamp() - time.time()
+                self.server_timestamp = parsedate_to_datetime(response.headers['Date']).timestamp()
+                self.server_observed_at = time.monotonic()
             except (ValueError, TypeError, OverflowError):
                 pass
         try:
@@ -98,8 +98,10 @@ class Client:
             raise APIContractError(f'{method} {endpoint} returned non-JSON content')
         return payload
 
-    def server_now(self):
-        return time.time() + self.clock_offset
+    def clock_samples(self):
+        """Raw clock observations; C++ computes offsets and deadlines."""
+        return {'server_timestamp': self.server_timestamp,
+                'observed_at': self.server_observed_at, 'wall_time': time.time()}
 
     def openapi(self):
         return self.request('GET', '/openapi.json')

@@ -10,9 +10,9 @@ from unittest.mock import patch
 
 from hexudon.api import PRACTICE_ACTIONS, ROLES, APIContractError
 from hexudon.config import Settings
-from hexudon.cpp_solver import (
-    DEFAULT_BINARY, binary_path, game_to_wire, plan_day, request_native,
-    rollout, select_roles, simulate_official,
+from hexudon.native_bridge import (
+    DEFAULT_BINARY, binary_path, plan_day, request_native,
+    rollout, select_roles, simulate_official, prepare_game,
 )
 from hexudon.runner import MatchRunner
 
@@ -39,13 +39,13 @@ class BridgeFailureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             binary=Path(tmp)/'solver'
             binary.write_text('placeholder')
-            with patch('hexudon.cpp_solver.subprocess.run',
+            with patch('hexudon.native_bridge.subprocess.run',
                        side_effect=subprocess.TimeoutExpired('solver',.01)), \
                     self.assertRaisesRegex(APIContractError,'timeout'):
                 request_native({},binary=binary,timeout=.01)
             for stdout,code in [('not json',0),('[]',0),('',2)]:
                 with self.subTest(stdout=stdout,code=code), \
-                        patch('hexudon.cpp_solver.subprocess.run',
+                        patch('hexudon.native_bridge.subprocess.run',
                               return_value=subprocess.CompletedProcess(
                                   [],code,stdout,'failed')), \
                         self.assertRaises(APIContractError):
@@ -63,12 +63,12 @@ class NativeSolverTests(unittest.TestCase):
             actions={a['id']:[] for a in self.game['agents']}
             actions[self.game['agents'][0]['id']]=[command]
             with self.assertRaises(APIContractError):
-                request_native({'operation':'simulate','game':game_to_wire(self.game),
+                request_native({'operation':'simulate','game':self.game,
                                 'actions':actions},timeout=2)
         game=deepcopy(self.game)
         game['agents']=[{'id':'p','position':0,'fuel':0,'role':'patrol'}]
         with self.assertRaises(APIContractError):
-            request_native({'operation':'simulate','game':game_to_wire(game),
+            request_native({'operation':'simulate','game':game,
                             'actions':{'p':[{'type':'move','to':1}]}},timeout=2)
 
     def test_native_plan_has_valid_official_roundtrip(self):
@@ -147,15 +147,90 @@ class NativeSolverTests(unittest.TestCase):
         types,_=select_roles(empty,seconds=.1)
         self.assertTrue(all(kind==0 for kind in types))
 
-    def test_roles_reject_invalid_native_types(self):
-        game=deepcopy(self.game)
-        for agent in game['agents']:
-            agent['role']='unknown'
-        for types in ([],[True]*len(game['agents']),[2]*len(game['agents'])):
-            with self.subTest(types=types), \
-                    patch('hexudon.cpp_solver.request_native',return_value={'types':types}), \
-                    self.assertRaisesRegex(APIContractError,'Invalid C\\+\\+ roles'):
+    def test_native_roles_reject_invalid_input_roles(self):
+        for role in ('invalid', True, 2):
+            game = deepcopy(self.game)
+            game['agents'][0]['role'] = role
+            with self.subTest(role=role), self.assertRaises(APIContractError):
                 select_roles(game)
+
+    def test_bridge_passes_native_report_through_without_revalidation(self):
+        native_report = {'score': {'servings': 123}, 'solver': 'cpp'}
+        response = {'actions': {}, 'official_actions': [], 'report': native_report}
+        with patch('hexudon.native_bridge.request_native', return_value=response) as request:
+            plan = plan_day({}, seed=-10, seconds=.1)
+        self.assertIs(plan['report'], native_report)
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(request.call_args.args[0]['seed'], -10)
+        self.assertNotIn('validated_by', native_report)
+
+    def test_prepare_game_preserves_fixed_roles_and_remaining_fuel(self):
+        self.game['agents'][0]['fuel'] = 1
+        original = deepcopy(self.game)
+        selected, report = prepare_game(self.game, seconds=.1)
+        self.assertEqual(selected, original)
+        self.assertTrue(report['roles_fixed'])
+        self.assertEqual(self.game, original)
+
+    def test_prepare_game_initializes_selected_roles_in_cpp(self):
+        for agent in self.game['agents']:
+            agent['role'] = 'unknown'
+            agent['fuel'] = 0
+        selected, report = prepare_game(self.game, seconds=.1)
+        self.assertFalse(report['roles_fixed'])
+        for agent in selected['agents']:
+            self.assertEqual(agent['role'], report['selected_roles'][agent['id']])
+            self.assertEqual(agent['fuel'], self.game['fuel_capacity']
+                             if agent['role'] == 'patrol' else -1)
+        self.assertTrue(all(a['role'] == 'unknown' for a in self.game['agents']))
+        plan_day(selected, seconds=.05)
+
+    def test_official_normalization_rules_are_enforced_by_native_binary(self):
+        config = json.loads((ROOT/'tests/fixtures/official_config.json').read_text())
+        day = json.loads((ROOT/'tests/fixtures/official_day.json').read_text())
+        request = {'operation': 'normalize_official', 'config': config,
+                   'day_data': day, 'seen_global': None}
+        for invalid in (True, -1, 4):
+            config['map']['cells'][0][0] = invalid
+            with self.subTest(terrain=invalid), self.assertRaises(APIContractError):
+                request_native(request, timeout=2)
+        config['map']['cells'][0][0] = 0
+        day['day'] = 1
+        with self.assertRaisesRegex(APIContractError, 'server-confirmed'):
+            request_native(request, timeout=2)
+        request['seen_global'] = ['0']
+        game = request_native(request, timeout=2)
+        self.assertEqual((game['day'], game['steps']), (2, config['daySteps'][1]))
+
+    def test_native_timing_computes_elapsed_time_budget_and_clock_fallback(self):
+        request = {'operation': 'timing', 'state': {'day_deadline_in': 12},
+                   'field': 'day_deadline_in', 'observed_at': 100, 'now': 103,
+                   'seconds': 20, 'margin': 2, 'ends_at': 1, 'clock': {}}
+        timing = request_native(request)['result']
+        self.assertEqual(timing, {'remaining': 9, 'seconds': 7, 'open': True})
+        request.update(state={}, ends_at=1010,
+                       clock={'server_timestamp': 1000, 'observed_at': 100})
+        timing = request_native(request)['result']
+        self.assertEqual(timing, {'remaining': 7, 'seconds': 5, 'open': True})
+        request.update(now=110)
+        self.assertFalse(request_native(request)['result']['open'])
+
+    def test_native_summary_counts_only_complete_confirmed_replay(self):
+        config = {'agents': [0, 1, 2], 'daySteps': [12, 14],
+                  'spots': [{'brand': 0, 'stocks': 3}, {'brand': 1, 'stocks': 1}]}
+        team = {'agents': [{'type': 'patrol'}, {'kind': 0}, {'type': 'refuel'}],
+                'distinct_types': [0, 0, 1], 'total_servings': 7}
+        request = {'operation': 'collection_summary', 'config': config,
+                   'team': team, 'team_id': '7', 'result': {}, 'replay': {'days': [
+                       {'day': 0, 'teams': [{'team_id': 7, 'types': ['A', 'A', 'B']}]},
+                       {'day': 1, 'teams': [{'team_id': 7, 'types': 1}]}]}}
+        summary = request_native(request)['result']
+        self.assertEqual(summary['types'], 2)
+        self.assertEqual(summary['servings'], 7)
+        self.assertEqual(summary['bounds']['upper_bound'], 6)
+        self.assertEqual(summary['replay']['maximum'], 2)
+        request['replay']['days'].pop()
+        self.assertIsNone(request_native(request)['result']['replay']['maximum'])
 
     def test_complete_mock_api_match_with_cpp(self):
         from test_api import FakeServer

@@ -1,0 +1,88 @@
+"""JSON subprocess bridge; all game-domain objects live in C++."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+
+from .api import APIContractError
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_BINARY = ROOT / 'build' / 'hexudon_solver'
+
+
+def binary_path(binary: str | Path | None = None) -> Path:
+    path = Path(binary).expanduser() if binary else DEFAULT_BINARY
+    if not path.is_absolute():
+        path = ROOT / path
+    if not path.is_file():
+        raise APIContractError(
+            f'C++ solver not found: {path}. Build it with: sh cpp/build.sh')
+    return path.resolve()
+
+
+def request_native(request: dict, *, binary=None, timeout: float | None = None) -> dict:
+    path = binary_path(binary)
+    try:
+        result = subprocess.run(
+            [str(path)], input=json.dumps(request, ensure_ascii=True),
+            capture_output=True, text=True, encoding='utf-8', timeout=timeout,
+            check=False)
+    except subprocess.TimeoutExpired as exc:
+        raise APIContractError(
+            f'C++ solver exceeded its {timeout:g}s process timeout; no plan accepted') from exc
+    except OSError as exc:
+        raise APIContractError(f'Cannot execute C++ solver {path}: {exc}') from exc
+    if result.returncode:
+        raise APIContractError(
+            f'C++ solver failed ({result.returncode}): {result.stderr[:1000]}')
+    try:
+        data = json.loads(result.stdout)
+    except (ValueError, TypeError) as exc:
+        raise APIContractError('C++ solver returned invalid JSON') from exc
+    if not isinstance(data, dict):
+        raise APIContractError('C++ solver response must be an object')
+    return data
+
+
+def validate_game(game: dict, *, binary=None, timeout=5.0) -> None:
+    request_native({'operation': 'validate', 'game': game}, binary=binary, timeout=timeout)
+
+
+def plan_day(game: dict, trials=6, seed=42, seconds=5.0, *, binary=None,
+             seed_offset=0) -> dict:
+    data = request_native({'operation': 'plan', 'game': game, 'trials': trials,
+                           'seed': seed, 'seconds': seconds, 'seed_offset': seed_offset},
+                          binary=binary)
+    return {'commands': data['actions'], 'official_actions': data['official_actions'],
+            'report': data['report']}
+
+
+def rollout(game: dict, trials=6, seed=42, seconds=5.0, *, binary=None) -> dict:
+    return request_native({'operation': 'rollout', 'game': game, 'trials': trials,
+                           'seed': seed, 'seconds': seconds}, binary=binary)
+
+
+def select_roles(game: dict, trials=3, seed=17, seconds=9.0, *, binary=None):
+    data = request_native({'operation': 'roles', 'game': game, 'trials': trials,
+                           'seed': seed, 'seconds': seconds}, binary=binary)
+    return data['types'], data['report']
+
+
+def simulate_official(game: dict, matrix: list[list[int]], *, binary=None,
+                      timeout=5.0) -> dict:
+    return request_native({'operation': 'simulate_official', 'game': game,
+                           'official_actions': matrix}, binary=binary, timeout=timeout)
+
+
+def prepare_game(game: dict, trials=3, seed=17, seconds=9.0, *, binary=None):
+    data = request_native({'operation': 'prepare_game', 'game': game, 'trials': trials,
+                           'seed': seed, 'seconds': seconds}, binary=binary)
+    return data['game'], data['role_selection']
+
+
+def choose_official_roles(config: dict, *, types=None, trials=3, seed=17,
+                          seconds=9.0, role_input=None, binary=None) -> dict:
+    return request_native({'operation': 'choose_roles', 'config': config, 'types': types,
+                           'trials': trials, 'seed': seed, 'seconds': seconds,
+                           'role_input': role_input}, binary=binary)
