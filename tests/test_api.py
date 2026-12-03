@@ -1,6 +1,6 @@
 """Protocol fixtures follow the Formats PDF; OpenAPI fixture is a live snapshot.
 
-The in-memory HTTP transport exercises requests, CLI configuration and the full
+The in-memory HTTP transport exercises Client, CLI configuration and the full
 daily workflow without credentials or mutations to a real competition.
 """
 
@@ -15,8 +15,6 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-import requests
-
 from hexudon.api import (
     ACTIVE_ACTIONS,
     CONFIG,
@@ -30,6 +28,7 @@ from hexudon.api import (
     APIHTTPError,
     APITransportError,
     Client,
+    Response,
     validate_post_body,
 )
 from hexudon.cli import main
@@ -46,7 +45,7 @@ def fixture(name):
 
 
 class FakeServer:
-    """A minimal two-day practice game behind the actual requests.Client boundary."""
+    """A minimal two-day practice game behind the actual api.Client boundary."""
 
     def __init__(self):
         self.config = fixture("official_config.json")
@@ -175,13 +174,13 @@ class FakeServer:
                 else:
                     raise AssertionError(path)
                 if self.drop_post_response:
-                    raise requests.Timeout("lost response after acceptance")
+                    raise TimeoutError("lost response after acceptance")
                 data = {"ok": True}
         return self.response(deepcopy(data))
 
     @staticmethod
     def response(data, status=200):
-        response = requests.Response()
+        response = Response()
         response.status_code = status
         response.headers["Content-Type"] = "application/json"
         response._content = json.dumps(data).encode()
@@ -284,6 +283,20 @@ class ConfigurationTests(unittest.TestCase):
             self.assertEqual(result, 0)
             self.assertEqual(validate.call_args.kwargs["binary"], "build/custom")
             self.assertEqual(normalize.call_args.kwargs["binary"], "build/custom")
+
+
+class HTTPClientTests(unittest.TestCase):
+    def test_openapi_request_identifies_solver(self):
+        with patch("hexudon.api.urllib.request.urlopen") as urlopen:
+            response = urlopen.return_value.__enter__.return_value
+            response.status = 200
+            response.headers = {"Content-Type": "application/json"}
+            response.read.return_value = b'{"openapi": "3.1.0"}'
+
+            self.assertEqual(Client("https://example.test").openapi(), {"openapi": "3.1.0"})
+
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header("User-agent"), "HEXUDON-Solver")
 
 
 class OfficialFormatTests(unittest.TestCase):

@@ -4,12 +4,15 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
 cd "$root"
-if [ -x "$root/.venv/bin/python" ]; then
-    python_cmd="$root/.venv/bin/python"
-elif command -v python3 >/dev/null 2>&1; then
+if command -v python3 >/dev/null 2>&1; then
     python_cmd=python3
-else
+elif command -v python >/dev/null 2>&1; then
     python_cmd=python
+elif [ -x "$root/.venv/bin/python" ]; then
+    python_cmd="$root/.venv/bin/python"
+else
+    echo "python3 or python is required" >&2
+    exit 1
 fi
 
 run_tests=0

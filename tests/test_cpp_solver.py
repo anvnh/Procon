@@ -71,6 +71,34 @@ class NativeSolverTests(unittest.TestCase):
             request_native({'operation':'simulate','game':game,
                             'actions':{'p':[{'type':'move','to':1}]}},timeout=2)
 
+    def test_refuel_on_arrival_before_the_next_departure(self):
+        game = deepcopy(self.game)
+        game.update(terrain=['plain'] * 64, spots=[], fuel_capacity=6,
+                    road_conditions={}, agents=[
+                        {'id': 'p', 'position': 0, 'fuel': 1, 'role': 'patrol'},
+                        {'id': 'r', 'position': 1, 'fuel': -1, 'role': 'refuel'},
+                    ])
+        for steps, patrol, expected_fuel in ((2, [2], 6), (4, [2, 2], 5)):
+            with self.subTest(steps=steps):
+                game['steps'] = steps
+                result = simulate_official(game, [patrol, [-steps]])
+                self.assertEqual(result['end_agents'][0]['fuel'], expected_fuel)
+                self.assertEqual(result['refuels'], [[2, 'p', 'r', 1]])
+
+    def test_refuel_preserves_fuel_committed_to_an_unfinished_move(self):
+        game = deepcopy(self.game)
+        terrain = ['plain'] * 64
+        terrain[1] = 'mountain'
+        game.update(terrain=terrain, spots=[], fuel_capacity=6, steps=5,
+                    road_conditions={}, agents=[
+                        {'id': 'p', 'position': 1, 'fuel': 2, 'role': 'patrol'},
+                        {'id': 'r', 'position': 1, 'fuel': -1, 'role': 'refuel'},
+                    ])
+        result = simulate_official(game, [[5, 3], [-1, 5, -1]])
+        self.assertEqual(result['end_agents'][0]['position'], 9)
+        self.assertEqual(result['end_agents'][0]['fuel'], 5)
+        self.assertEqual(result['refuels'], [[1, 'p', 'r', 1], [4, 'p', 'r', 0]])
+
     def test_native_plan_has_valid_official_roundtrip(self):
         plan=plan_day(self.game,seconds=.3)
         self.assertGreaterEqual(plan['report']['score']['new_match_types'],1)

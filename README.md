@@ -13,10 +13,18 @@ Thay đổi phép tính, luật hoặc chiến thuật trong C++; Python không 
 
 ## Một lệnh để build, test và chạy
 
-Mặc định build C++, chạy toàn bộ test rồi dry-run server đúng một vòng; không POST:
+Không cần `.venv` hay cài thư viện Python ngoài (chỉ dùng thư viện chuẩn Python 3).
+
+Mặc định build C++, rồi dry-run server đúng một vòng; không POST:
 
 ```bash
 ./run.sh
+```
+
+Thêm `--test` để chạy toàn bộ unit test trước khi chạy:
+
+```bash
+./run.sh --test
 ```
 
 Chạy liên tục và cho phép POST trong Practice:
@@ -31,7 +39,7 @@ Active vẫn bắt buộc xác nhận rõ ràng:
 ./run.sh --submit --confirm-active
 ```
 
-Script cũng chuyển tiếp các subcommand offline sau khi build và test:
+Script cũng chuyển tiếp các subcommand offline sau khi build:
 
 ```bash
 ./run.sh roles --input examples/normalized_before_roles.json --output /tmp/roles.json
@@ -43,6 +51,6 @@ Nếu không muốn dùng script, các bước tương đương là:
 
 ```bash
 sh cpp/build.sh
-.venv/bin/python -m unittest discover -s tests -q
-.venv/bin/python -m hexudon run-api --once
+python3 -m unittest discover -s tests -q
+python3 -m hexudon run-api --once
 ```

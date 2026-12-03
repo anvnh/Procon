@@ -13,18 +13,52 @@ from .api import APIContractError, BASE_URL
 DEFAULT_ENV_FILE = Path(__file__).resolve().parent.parent / '.env'
 
 
+def _unquote_env_value(raw: str) -> str:
+    value = raw.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        quote = value[0]
+        inner = value[1:-1]
+        if quote == '"':
+            escapes = {'n': '\n', 'r': '\r', 't': '\t', '\\': '\\', '"': '"'}
+            out = []
+            i = 0
+            while i < len(inner):
+                if inner[i] == '\\' and i + 1 < len(inner) and inner[i + 1] in escapes:
+                    out.append(escapes[inner[i + 1]])
+                    i += 2
+                else:
+                    out.append(inner[i])
+                    i += 1
+            return ''.join(out)
+        return inner
+    if value.startswith('#'):
+        return ''
+    comment = value.find(' #')
+    if comment != -1:
+        value = value[:comment].rstrip()
+    return value
+
+
 def load_environment(path: str | Path | None = None) -> None:
     env_file = Path(path) if path is not None else DEFAULT_ENV_FILE
     if not env_file.is_file():
         if path is not None:
             raise APIContractError(f'Environment file does not exist: {env_file}')
         return
-    try:
-        from dotenv import load_dotenv
-    except ImportError as exc:
-        raise APIContractError('Install dependencies: python -m pip install -r requirements.txt') from exc
     # Shell variables intentionally take precedence over values in the file.
-    load_dotenv(env_file, override=False, encoding='utf-8-sig')
+    for raw_line in env_file.read_text(encoding='utf-8-sig').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#'):
+            continue
+        if line.startswith('export') and len(line) > 6 and line[6].isspace():
+            line = line[6:].lstrip()
+        if '=' not in line:
+            continue
+        key, raw_value = line.split('=', 1)
+        key = key.strip()
+        if not key:
+            continue
+        os.environ.setdefault(key, _unquote_env_value(raw_value))
 
 
 def _number(name: str, default: float, *, minimum: float = 0.01) -> float:

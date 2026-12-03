@@ -4,7 +4,6 @@
 namespace hexudon {
 struct Timeline {
     std::vector<int> positions, departures, arrivals;
-    std::vector<bool> busy;
 };
 struct Result {
     std::vector<Agent> agents;
@@ -94,29 +93,20 @@ inline Result simulate(const Game &g, const Grid &grid,
                     duration > g.steps - t)
                     throw std::runtime_error("Illegal move or day overrun");
                 line.departures[t] = a.patrol ? grid.fuels[pos] : 0;
-                for (int k = 1; k < duration; ++k) {
+                for (int k = 1; k < duration; ++k)
                     line.positions.push_back(pos);
-                    line.busy.push_back(true);
-                }
                 t += duration;
                 pos = target;
                 line.positions.push_back(pos);
-                line.busy.push_back(true);
                 line.arrivals[t] = pos;
             } else {
                 if (command.value <= 0 || command.value > g.steps - t)
                     throw std::runtime_error("Invalid wait");
-                for (int k = 0; k < command.value; ++k) {
-                    line.positions.push_back(pos);
-                    line.busy.push_back(false);
-                }
+                line.positions.insert(line.positions.end(), command.value, pos);
                 t += command.value;
             }
         }
-        while (t++ < g.steps) {
-            line.positions.push_back(pos);
-            line.busy.push_back(false);
-        }
+        line.positions.resize(g.steps + 1, pos);
         lines.push_back(std::move(line));
         fuel.push_back(a.patrol ? a.fuel : -1);
     }
@@ -124,6 +114,7 @@ inline Result simulate(const Game &g, const Grid &grid,
     for (const auto &s : g.spots)
         stock.push_back(s.stock);
     std::vector<std::set<int>> visited(g.agents.size());
+    std::vector<int> in_flight_cost(g.agents.size(), 0);
     Result result;
     result.global_types = g.global_types;
     result.day_types = g.day_types;
@@ -152,20 +143,25 @@ inline Result simulate(const Game &g, const Grid &grid,
                 if (fuel[i] < cost)
                     throw std::runtime_error("Insufficient fuel");
                 fuel[i] -= cost;
+                in_flight_cost[i] = cost;
             }
+            if (lines[i].arrivals[t + 1] >= 0)
+                in_flight_cost[i] = 0;
         }
+        // Check co-location after this step's arrivals. A move that is still
+        // in progress keeps its fuel committed when the tank is refilled.
         for (size_t i = 0; i < g.agents.size(); ++i) {
-            if (!g.agents[i].patrol || lines[i].busy[t])
+            if (!g.agents[i].patrol)
                 continue;
+            int cell = lines[i].positions[t + 1];
+            int fill_level = g.capacity - in_flight_cost[i];
             for (size_t j = 0; j < g.agents.size(); ++j) {
-                if (g.agents[j].patrol || lines[j].busy[t] ||
-                    lines[i].positions[t] != lines[j].positions[t])
+                if (g.agents[j].patrol || lines[j].positions[t + 1] != cell)
                     continue;
-                if (fuel[i] < g.capacity) {
-                    fuel[i] = g.capacity;
+                if (fuel[i] < fill_level) {
+                    fuel[i] = fill_level;
                     result.refuels.emplace_back(
-                        Json::Array{t + 1, g.agents[i].id, g.agents[j].id,
-                                    lines[i].positions[t]});
+                        Json::Array{t + 1, g.agents[i].id, g.agents[j].id, cell});
                 }
                 break;
             }
