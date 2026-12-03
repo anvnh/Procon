@@ -188,8 +188,6 @@ struct Grid {
             }
         };
 
-        // Fast-Path 1D: binh xang du cho moi buoc di hoac bang 2D qua lon (>
-        // 180k trang thai)
         if (available >= limit * 2 || size_t(N) * F > 180000ULL) {
             run_1d(0);
             run_1d(1);
@@ -217,8 +215,6 @@ struct Grid {
             return result;
         }
 
-        // Exact 2D flat-array Dijkstra cho map binh xang nho/vua (<= 175 xang
-        // tren 32x32)
         const size_t total = size_t(N) * F;
         std::vector<int> dist(total, INF);
         std::vector<int> rcnt(total, INF);

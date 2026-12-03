@@ -12,8 +12,28 @@ else
     python_cmd=python
 fi
 
+run_tests=0
+arg_count=$#
+i=0
+while [ "$i" -lt "$arg_count" ]; do
+    arg=$1
+    shift
+    if [ "$arg" = "--test" ]; then
+        run_tests=1
+    else
+        set -- "$@" "$arg"
+    fi
+    i=$((i + 1))
+done
+
 sh "$root/cpp/build.sh"
-"$python_cmd" -m unittest discover -s tests -q
+
+if [ "$run_tests" -eq 1 ]; then
+    "$python_cmd" -m unittest discover -s tests -q
+    if [ "$#" -eq 0 ]; then
+        exit 0
+    fi
+fi
 
 if [ "$#" -eq 0 ]; then
     set -- --once
