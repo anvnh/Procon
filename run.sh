@@ -29,7 +29,7 @@ while [ "$i" -lt "$arg_count" ]; do
     i=$((i + 1))
 done
 
-sh "$root/cpp/build.sh"
+sh "$root/cpp/build.sh" --if-needed
 
 if [ "$run_tests" -eq 1 ]; then
     "$python_cmd" -m unittest discover -s tests -q
