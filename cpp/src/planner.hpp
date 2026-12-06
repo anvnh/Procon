@@ -220,7 +220,8 @@ inline std::vector<int> hub_candidates(const Game &g, const Grid &grid,
 
 inline std::vector<std::vector<Hub>> hub_layouts(const Game &g,
                                                  const Grid &grid, int trials,
-                                                 int seed, Deadline end) {
+                                                 int seed, Deadline end,
+                                                 bool expanded = false) {
     std::mt19937 rng(seed);
     std::vector<int> trucks;
     std::vector<std::vector<int>> candidates;
@@ -248,7 +249,7 @@ inline std::vector<std::vector<Hub>> hub_layouts(const Game &g,
             else if (trial == 1)
                 cell = opts[0];
             else {
-                if (opts.size() > 10)
+                if (opts.size() > 10 && !expanded)
                     opts.resize(10);
                 auto distance = [&](int x) {
                     int d = 100;
@@ -259,7 +260,9 @@ inline std::vector<std::vector<Hub>> hub_layouts(const Game &g,
                 std::stable_sort(opts.begin(), opts.end(), [&](int a, int b) {
                     return distance(a) > distance(b);
                 });
-                cell = opts[rng() % std::min<size_t>(6, opts.size())];
+                cell = expanded && i == 0 && size_t(trial) < opts.size()
+                           ? opts[trial]
+                           : opts[rng() % std::min<size_t>(expanded ? 14 : 6, opts.size())];
             }
             auto route =
                 grid.walk_route(g.agents[trucks[i]].position, cell,
@@ -766,17 +769,19 @@ inline Actions run_layout(const Game &g, const Grid &grid,
     return commands;
 }
 
-inline Json plan_day(const Game &g, int trials, int seed, double seconds) {
-    auto start = Clock::now();
-    auto end = start + std::chrono::duration_cast<Clock::duration>(
-                           std::chrono::duration<double>(seconds));
-    Grid grid(g);
+struct DayPlan {
+    Actions actions;
+    Result result;
+};
+
+inline DayPlan search_day(const Game &g, const Grid &grid, int trials, int seed,
+                          Deadline end, int &tried,
+                          std::vector<DayPlan> *alternatives = nullptr) {
     auto anchors = compute_sector_anchors(g);
 
     Actions best(g.agents.size(), {{false, g.steps}});
     auto best_sim = simulate(g, grid, best);
     auto best_score = best_sim.strategic_score(g);
-    int tried = 0;
 
     auto layouts = hub_layouts(g, grid, trials, seed, end);
     size_t best_layout = 0;
@@ -787,6 +792,8 @@ inline Json plan_day(const Game &g, int trials, int seed, double seconds) {
         auto sim = simulate(g, grid, actions);
         auto sc = sim.strategic_score(g);
         ++tried;
+        if (alternatives && alternatives->size() < 96 && !expired(end))
+            alternatives->push_back({actions, sim});
         if (sc > best_score) {
             best_score = sc;
             best = std::move(actions);
@@ -814,11 +821,25 @@ inline Json plan_day(const Game &g, int trials, int seed, double seconds) {
                 evaluate(best_layout, total_runs + int(k), &chain);
         }
     }
+    return {std::move(best), std::move(best_sim)};
+}
+
+inline Json serialize_plan(const Game &g, const Grid &grid, const DayPlan &plan,
+                           int tried, Deadline start) {
     return Json::Object{
-        {"actions", serialize_actions(g, best)},
-        {"official_actions", serialize_official_actions(g, grid, best)},
-        {"report",
-         report(g, best_sim, tried,
-                std::chrono::duration<double>(Clock::now() - start).count())}};
+        {"actions", serialize_actions(g, plan.actions)},
+        {"official_actions", serialize_official_actions(g, grid, plan.actions)},
+        {"report", report(g, plan.result, tried,
+                          std::chrono::duration<double>(Clock::now() - start).count())}};
+}
+
+inline Json plan_day(const Game &g, int trials, int seed, double seconds) {
+    auto start = Clock::now();
+    auto end = start + std::chrono::duration_cast<Clock::duration>(
+                           std::chrono::duration<double>(seconds));
+    Grid grid(g);
+    int tried = 0;
+    return serialize_plan(g, grid, search_day(g, grid, trials, seed, end, tried),
+                          tried, start);
 }
 } // namespace hexudon

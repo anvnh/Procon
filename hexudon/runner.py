@@ -132,6 +132,21 @@ class MatchRunner:
             self._message = message
         return 'waiting'
 
+    def _road_history(self, wire_day, agents):
+        history = []
+        for day in range(wire_day - 1, max(-1, wire_day - 3), -1):
+            occupancy = None
+            if day in self.checkpoint['submitted_days']:
+                path = self.directory / f'day-{day:03d}.report.json'
+                try:
+                    report = json.loads(path.read_text(encoding='utf-8'))
+                    if day != wire_day - 1 or report.get('end_agents') == agents:
+                        occupancy = report.get('road_stay')
+                except (OSError, ValueError, AttributeError):
+                    pass
+            history.append(occupancy if isinstance(occupancy, dict) else None)
+        return history
+
     def _config(self) -> dict:
         config = self.config
         board = config.get('map') if isinstance(config, dict) else None
@@ -354,6 +369,8 @@ class MatchRunner:
             return self._wait(f'API day {wire_day} already submitted. Waiting for the next day...')
         game = normalize_official(config, day_data, seen_global=confirmed_types(state, self.settings.team_id),
                                   binary=self.settings.cpp_binary)
+        if self.settings.lookahead > 1:
+            game['road_history'] = self._road_history(wire_day, game['agents'])
         seconds = self.settings.seconds
         if self.settings.mode == 'active':
             timing = self._timing(state, 'day_deadline_in', state_at, day_data)
@@ -364,7 +381,9 @@ class MatchRunner:
             if not timing['open']:
                 return self._wait('Day deadline is too close; waiting for the next day...')
         plan = plan_day(game, binary=self.settings.cpp_binary, trials=self.settings.trials,
-                        seed=self.settings.seed, seed_offset=wire_day, seconds=seconds)
+                        seed=self.settings.seed, seed_offset=wire_day, seconds=seconds,
+                        lookahead=self.settings.lookahead,
+                        terminal_heuristic=self.settings.terminal_heuristic)
         report = plan['report']
         body = official_plan(game, plan, self.game_id, binary=self.settings.cpp_binary)
         endpoint = PRACTICE_ACTIONS if self.settings.mode == 'practice' else ACTIVE_ACTIONS

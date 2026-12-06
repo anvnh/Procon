@@ -89,13 +89,27 @@ int main() {
             int trials, seed;
             double seconds;
             search_budget(request, trials, seed, seconds);
+            LookaheadOptions lookahead;
+            if (request.contains("lookahead"))
+                lookahead.depth = request.at("lookahead").integer();
+            if (lookahead.depth < 1 || lookahead.depth > 4)
+                throw std::runtime_error("Lookahead depth must be between 1 and 4");
+            if (request.contains("terminal_heuristic")) {
+                auto mode = request.at("terminal_heuristic").str();
+                if (mode == "none")
+                    lookahead.heuristic = TerminalHeuristic::none;
+                else if (mode == "reserve")
+                    lookahead.heuristic = TerminalHeuristic::reserve;
+                else if (mode != "coverage")
+                    throw std::runtime_error("Unknown lookahead terminal heuristic");
+            }
             Json response = operation == "roles"
                                 ? (has_unknown_roles(request.at("game"))
                                        ? select_roles(game, trials, seed, seconds)
                                        : fixed_roles(request.at("game")))
                             : operation == "rollout"
-                                ? rollout(game, trials, seed, seconds)
-                                : plan_day(game, trials, seed, seconds);
+                                ? rollout(game, trials, seed, seconds, lookahead)
+                                : lookahead_plan(game, trials, seed, seconds, lookahead);
             std::cout << response.dump() << '\n';
         } else if (operation == "simulate") {
             Grid grid(game);

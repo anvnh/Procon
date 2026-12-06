@@ -8,7 +8,8 @@ import shutil
 import sys
 from .native_bridge import plan_day, rollout, select_roles, validate_game, prepare_game
 from .wire import normalize_official, official_roles, commands_to_dict
-from .config import Settings, load_environment, effective_game_id, parse_agent_types
+from .config import (Settings, TERMINAL_HEURISTICS, load_environment,
+                     effective_game_id, parse_agent_types)
 from .runner import MatchRunner, choose_roles
 from .api import Client, APIContractError, schema_endpoint_details, validate_post_body, ROLES
 
@@ -29,7 +30,8 @@ def solve(game: dict, args, output_path: str):
         game, trials=args.trials, seconds=args.seconds,
         seed=args.seed, binary=getattr(args, 'cpp_binary', None))
     plan = plan_day(game, trials=args.trials, seed=args.seed, seconds=args.seconds,
-                    binary=getattr(args, 'cpp_binary', None))
+                    binary=args.cpp_binary, lookahead=args.lookahead,
+                    terminal_heuristic=args.terminal_heuristic)
     report = plan['report']
     output = {
         'format': 'HEXUDON-NEUTRAL-PLAN-v1',
@@ -51,12 +53,17 @@ def make_parser(settings: Settings | None = None):
     p.add_argument('--env-file', help='dotenv file (default: .env in the project root)')
     sub = p.add_subparsers(dest='cmd', required=True)
 
-    def optimizer_options(q):
+    def optimizer_options(q, *, lookahead=True):
         q.add_argument('--solver', choices=['cpp'], default=settings.solver)
         q.add_argument('--cpp-binary', default=settings.cpp_binary, help='native executable (relative to project root)')
         q.add_argument('--trials',type=int,default=settings.trials, help='hub candidate layouts')
         q.add_argument('--seconds',type=float,default=settings.seconds,help='approx. search budget')
         q.add_argument('--seed',type=int,default=settings.seed)
+        if lookahead:
+            q.add_argument('--lookahead', type=int, choices=range(1, 5),
+                           default=settings.lookahead, help='days to plan, including today')
+            q.add_argument('--terminal-heuristic', choices=TERMINAL_HEURISTICS,
+                           default=settings.terminal_heuristic)
 
     def connection_options(q):
         q.add_argument('--base-url',default=settings.base_url)
@@ -72,9 +79,9 @@ def make_parser(settings: Settings | None = None):
     r = sub.add_parser('roles',help='select agent roles from normalized config')
     r.add_argument('--input',required=True)
     r.add_argument('--output',default='roles_selected.json')
-    optimizer_options(r)
+    optimizer_options(r, lookahead=False)
 
-    c = sub.add_parser('rollout',help='simulate remaining days offline (traffic held constant)')
+    c = sub.add_parser('rollout',help='simulate remaining days offline')
     c.add_argument('--input',required=True)
     c.add_argument('--output',default='rollout.json')
     optimizer_options(c)
@@ -125,7 +132,7 @@ def make_parser(settings: Settings | None = None):
     ar.add_argument('--submit',action='store_true')
     ar.add_argument('--confirm-active',action='store_true')
     ar.add_argument('--openapi-file',default=None)
-    optimizer_options(ar)
+    optimizer_options(ar, lookahead=False)
     return p
 
 
@@ -144,6 +151,8 @@ def live_settings(args):
                    trials=args.trials, seed=args.seed,
                    solver=getattr(args, 'solver', settings.solver),
                    cpp_binary=getattr(args, 'cpp_binary', settings.cpp_binary),
+                   lookahead=getattr(args, 'lookahead', settings.lookahead),
+                   terminal_heuristic=getattr(args, 'terminal_heuristic', settings.terminal_heuristic),
                    poll_seconds=getattr(args, 'poll_seconds', settings.poll_seconds),
                    runtime_dir=getattr(args, 'runtime_dir', settings.runtime_dir),
                    agent_types=(parse_agent_types(args.agent_types)
@@ -180,7 +189,8 @@ def run(args):
         game, _ = prepare_game(game, trials=2, seconds=args.seconds,
                                seed=args.seed, binary=args.cpp_binary)
         out = rollout(game, trials=args.trials, seconds=args.seconds,
-                      seed=args.seed, binary=args.cpp_binary)
+                      seed=args.seed, binary=args.cpp_binary, lookahead=args.lookahead,
+                      terminal_heuristic=args.terminal_heuristic)
         save_json(args.output,out)
         print('Offline multi-day projection:', {k:out[k] for k in ('new_match_types','sum_daily_types','total_servings')})
         return

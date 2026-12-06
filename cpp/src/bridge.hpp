@@ -94,12 +94,18 @@ inline Json normalize_official(const Json &config, const Json &day,
         for (const auto &item : history.array())
             seen.insert(std::holds_alternative<std::string>(item.value) ? item.str() :
                         std::to_string(nonnegative(item, "distinct type")));
-    return Json::Object{
+    Json::Object game{
         {"width", width}, {"height", height}, {"terrain", terrain},
         {"spots", spots}, {"agents", agents}, {"fuel_capacity", capacity},
         {"steps", schedule[index]}, {"day", index + 1}, {"days", int(schedule.size())},
+        {"day_steps", schedule},
         {"road_conditions", roads}, {"seen_global", strings(seen)},
         {"collected_day_types", Json::Array{}}};
+    if (config.contains("busyThreshold") && config.contains("jammedThreshold"))
+        game["traffic_thresholds"] = Json::Object{
+            {"busy", config.at("busyThreshold")}, {"jam", config.at("jammedThreshold")},
+            {"teams", config.contains("players") ? config.at("players") : Json(1)}};
+    return game;
 }
 inline bool has_unknown_roles(const Json &game) {
     for (const auto &agent : game.at("agents").array())

@@ -10,6 +10,7 @@ struct Result {
     std::set<std::string> global_types, day_types;
     int servings = 0;
     int road_steps = 0, road_hot_cells = 0;
+    std::vector<int> road_stay, fuel_spent, fuel_received;
     Json::Array refuels;
     std::array<int, 4> score(const Game &g) const {
         int fresh = 0, fuel = 0;
@@ -117,6 +118,8 @@ inline Result simulate(const Game &g, const Grid &grid,
     Result result;
     result.global_types = g.global_types;
     result.day_types = g.day_types;
+    result.fuel_spent.resize(g.agents.size());
+    result.fuel_received.resize(g.agents.size());
     for (int t = 0; t <= g.steps; ++t) {
         for (size_t i = 0; i < g.agents.size(); ++i) {
             if (!g.agents[i].patrol)
@@ -142,6 +145,7 @@ inline Result simulate(const Game &g, const Grid &grid,
                 if (fuel[i] < cost)
                     throw std::runtime_error("Insufficient fuel");
                 fuel[i] -= cost;
+                result.fuel_spent[i] += cost;
                 in_flight_cost[i] = cost;
             }
             if (lines[i].arrivals[t + 1] >= 0)
@@ -158,6 +162,7 @@ inline Result simulate(const Game &g, const Grid &grid,
                 if (g.agents[j].patrol || lines[j].positions[t + 1] != cell)
                     continue;
                 if (fuel[i] < fill_level) {
+                    result.fuel_received[i] += fill_level - fuel[i];
                     fuel[i] = fill_level;
                     result.refuels.emplace_back(
                         Json::Array{t + 1, g.agents[i].id, g.agents[j].id, cell});
@@ -172,15 +177,15 @@ inline Result simulate(const Game &g, const Grid &grid,
         result.agents[i].fuel = fuel[i];
     }
 
-    std::vector<int> road_stay(g.terrain.size(), 0);
+    result.road_stay.resize(g.terrain.size());
     for (size_t i = 0; i < g.agents.size(); ++i) {
         for (int t = 0; t < g.steps; ++t) {
             int cell = lines[i].positions[t];
             if (g.terrain[cell] == "road")
-                ++road_stay[cell];
+                ++result.road_stay[cell];
         }
     }
-    for (int stay : road_stay) {
+    for (int stay : result.road_stay) {
         if (stay > 0) {
             result.road_steps += stay;
             if (stay >= 2)
@@ -190,6 +195,45 @@ inline Result simulate(const Game &g, const Grid &grid,
 
     return result;
 }
+
+inline Game advance_day(const Game &current, const Result &result) {
+    Game next = current;
+    next.agents = result.agents;
+    next.global_types = result.global_types;
+    next.day_types.clear();
+    ++next.day;
+    if (!next.day_steps.empty())
+        next.steps = next.day_steps.at(next.day - 1);
+    next.road_history = {result.road_stay, current.road_history[0]};
+    for (size_t cell = 0; cell < current.terrain.size(); ++cell) {
+        if (current.terrain[cell] != "road")
+            continue;
+        auto &status = next.roads[int(cell)];
+        if (status.empty() || current.day == 1)
+            status = "smooth";
+        if (current.busy_threshold < 0)
+            continue;
+        const bool known_recent = !current.road_history[0].empty();
+        int recent = known_recent ? current.road_history[0][cell] : 0;
+        int older = current.road_history[1].empty() ? 0 : current.road_history[1][cell];
+        long long lower_bound = status == "jam" ? current.jam_threshold :
+                                status == "congested" ? current.busy_threshold : 0;
+        long long unobserved = std::max(0LL, lower_bound * current.teams - recent - older);
+        // Infer the most recent day's share of unobserved volume. On a known
+        // single-team history, only our exact two-day occupancy affects roads.
+        long long carry = recent;
+        if (!known_recent && current.teams == 1)
+            carry = unobserved;
+        else if (current.teams > 1)
+            carry += current.day == 2 ? unobserved : (unobserved + 1) / 2;
+        long long volume = carry + result.road_stay[cell];
+        status = volume >= 1LL * current.jam_threshold * current.teams ? "jam" :
+                 volume >= 1LL * current.busy_threshold * current.teams ? "congested" :
+                 "smooth";
+    }
+    return next;
+}
+
 inline Json report(const Game &g, const Result &r, int tried, double elapsed) {
     auto score = r.score(g);
     Json::Array agents;
@@ -199,6 +243,16 @@ inline Json report(const Game &g, const Result &r, int tried, double elapsed) {
                          {"role", a.patrol ? "patrol" : "refuel"},
                          {"position", a.position},
                          {"fuel", a.fuel}});
+    Json::Object road_stay, fuel_spent, fuel_received;
+    for (size_t i = 0; i < r.road_stay.size(); ++i)
+        if (r.road_stay[i] > 0)
+            road_stay[std::to_string(i)] = r.road_stay[i];
+    for (size_t i = 0; i < g.agents.size(); ++i) {
+        if (!g.agents[i].patrol)
+            continue;
+        fuel_spent[g.agents[i].id] = r.fuel_spent[i];
+        fuel_received[g.agents[i].id] = r.fuel_received[i];
+    }
     return Json::Object{{"day", g.day},
                         {"score", Json::Object{{"new_match_types", score[0]},
                                                {"day_types", score[1]},
@@ -206,6 +260,9 @@ inline Json report(const Game &g, const Result &r, int tried, double elapsed) {
                         {"match_types_after_day", strings(r.global_types)},
                         {"day_types", strings(r.day_types)},
                         {"end_agents", agents},
+                        {"road_stay", road_stay},
+                        {"fuel_spent", fuel_spent},
+                        {"fuel_received", fuel_received},
                         {"refuels", r.refuels},
                         {"candidate_layouts_checked", tried},
                         {"optimizer_seconds", elapsed},

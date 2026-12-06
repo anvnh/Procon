@@ -152,6 +152,31 @@ class NativeSolverTests(unittest.TestCase):
         result=rollout(game,trials=1,seconds=.05)
         self.assertEqual(result['projected_road_conditions']['11'],'jam')
 
+    def test_lookahead_uses_daily_step_schedule_and_expires_old_traffic(self):
+        game = deepcopy(self.game)
+        game.update(day=3, days=5, steps=12, day_steps=[8, 9, 12, 5, 7],
+                    spots=[], traffic_thresholds={'teams': 1, 'busy': 1, 'jam': 3})
+        roads = [str(i) for i, terrain in enumerate(game['terrain']) if terrain == 'road']
+        first, second = roads[:2]
+        game['road_conditions'] = {cell: 'jam' if cell in (first, second) else 'smooth'
+                                   for cell in roads}
+        game['road_history'] = [{first: 1}, {first: 2, second: 3}]
+        game['agents'] = [{'id': 'p', 'position': game['terrain'].index('plain'),
+                           'fuel': 0, 'role': 'patrol'}]
+        result = rollout(game, trials=1, seconds=.2, lookahead=4)
+        days = result['daily_reports']
+        self.assertEqual([day['steps'] for day in days], [12, 5, 7])
+        self.assertEqual(days[0]['lookahead']['completed_depth'], 3)
+        self.assertEqual(days[1]['road_conditions'][first], 'congested')
+        self.assertEqual(days[1]['road_conditions'][second], 'smooth')
+        self.assertEqual(days[2]['road_conditions'][first], 'smooth')
+
+    def test_lookahead_keeps_a_valid_plan_on_a_tiny_budget(self):
+        plan = plan_day(self.game, trials=4, seconds=.0001, lookahead=4)
+        checked = simulate_official(self.game, plan['official_actions'])
+        self.assertEqual(checked['score'], plan['report']['score'])
+        self.assertEqual(checked['end_agents'], plan['report']['end_agents'])
+
     def test_planner_refuels_empty_small_tank_for_next_day(self):
         game = deepcopy(self.game)
         game.update(terrain=['plain'] * 64, spots=[], steps=6, fuel_capacity=3,

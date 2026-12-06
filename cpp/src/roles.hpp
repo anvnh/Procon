@@ -1,5 +1,5 @@
 #pragma once
-#include "planner.hpp"
+#include "lookahead.hpp"
 
 namespace hexudon {
 // Evaluate short forecasts locally; the server only receives the chosen types.
@@ -69,14 +69,12 @@ inline Json select_roles(const Game &g, int trials, int seed, double seconds) {
             auto sim = simulate(projection, grid, actions);
             daily += int(sim.day_types.size());
             servings += sim.servings;
-            projection.agents = sim.agents;
-            projection.global_types = sim.global_types;
-            projection.day_types.clear();
-            projection.day = std::min(g.days, projection.day + 1);
-            for (size_t cell = 0; cell < g.terrain.size(); ++cell)
-                if (g.terrain[cell] == "road" &&
-                    !projection.roads.count(int(cell)))
-                    projection.roads[int(cell)] = "smooth";
+            if (projection.day < projection.days)
+                projection = advance_day(projection, sim);
+            else {
+                projection.agents = sim.agents;
+                projection.global_types = sim.global_types;
+            }
         }
         // Never compare a truncated forecast with completed two-day forecasts.
         if (!completed && have_best)
@@ -118,26 +116,31 @@ inline Json select_roles(const Game &g, int trials, int seed, double seconds) {
               std::chrono::duration<double>(Clock::now() - start).count()}}}};
 }
 
-inline Json rollout(Game projection, int trials, int seed, double seconds) {
+inline Json rollout(Game projection, int trials, int seed, double seconds,
+                    LookaheadOptions options) {
     const auto initial_types = projection.global_types;
     Json::Array reports;
     int daily_types = 0, servings = 0;
     for (int day = projection.day; day <= projection.days; ++day) {
-        auto response = plan_day(projection, trials, int((unsigned(seed) + unsigned(day)) & 0x7fffffffU), seconds);
+        auto response = lookahead_plan(projection, trials,
+            int((unsigned(seed) + unsigned(day - 1)) & 0x7fffffffU), seconds, options);
         auto actions = parse_actions(projection, response.at("actions"));
         Grid grid(projection);
         auto result = simulate(projection, grid, actions);
-        reports.emplace_back(response.at("report"));
+        auto daily = response.at("report").object();
+        daily["steps"] = projection.steps;
+        daily["official_actions"] = response.at("official_actions");
+        Json::Object roads;
+        for (const auto &[cell, status] : projection.roads)
+            roads[std::to_string(cell)] = status;
+        daily["road_conditions"] = roads;
+        reports.emplace_back(std::move(daily));
         daily_types += int(result.day_types.size());
         servings += result.servings;
-        projection.agents = result.agents;
-        projection.global_types = result.global_types;
-        projection.day_types.clear();
-        projection.day = std::min(projection.days, day + 1);
-        for (size_t cell = 0; cell < projection.terrain.size(); ++cell)
-            if (projection.terrain[cell] == "road" &&
-                !projection.roads.count(int(cell)))
-                projection.roads[int(cell)] = "smooth";
+        if (day < projection.days)
+            projection = advance_day(projection, result);
+        else
+            projection.global_types = result.global_types;
     }
     int fresh = 0;
     for (const auto &type : projection.global_types)

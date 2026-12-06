@@ -11,6 +11,8 @@ from pathlib import Path
 from .api import APIContractError, BASE_URL
 
 DEFAULT_ENV_FILE = Path(__file__).resolve().parent.parent / '.env'
+DEFAULT_LOOKAHEAD = 2
+TERMINAL_HEURISTICS = ('none', 'reserve', 'coverage')
 
 
 def _unquote_env_value(raw: str) -> str:
@@ -113,6 +115,8 @@ class Settings:
     agent_types: tuple[int, ...] | None = None
     solver: str = 'cpp'
     cpp_binary: str | None = None
+    lookahead: int = DEFAULT_LOOKAHEAD
+    terminal_heuristic: str = 'coverage'
 
     @classmethod
     def from_env(cls) -> 'Settings':
@@ -132,6 +136,12 @@ class Settings:
             raise APIContractError('HEXUDON_TRIALS and HEXUDON_SEED must be integers') from exc
         if trials < 1:
             raise APIContractError('HEXUDON_TRIALS must be positive')
+        depth = os.environ.get('HEXUDON_LOOKAHEAD', str(DEFAULT_LOOKAHEAD)).strip()
+        if depth not in ('1', '2', '3', '4'):
+            raise APIContractError('HEXUDON_LOOKAHEAD must be between 1 and 4')
+        heuristic = os.environ.get('HEXUDON_TERMINAL_HEURISTIC', 'coverage').strip()
+        if heuristic not in TERMINAL_HEURISTICS:
+            raise APIContractError('HEXUDON_TERMINAL_HEURISTIC must be none, reserve, or coverage')
         return cls(
             base_url=os.environ.get('HEXUDON_BASE_URL', BASE_URL).strip().rstrip('/'),
             token=token,
@@ -143,6 +153,7 @@ class Settings:
             runtime_dir=os.environ.get('HEXUDON_RUNTIME_DIR', 'runtime').strip() or 'runtime',
             agent_types=parse_agent_types(os.environ.get('HEXUDON_AGENT_TYPES')),
             solver=solver, cpp_binary=os.environ.get('HEXUDON_CPP_BINARY', '').strip() or None,
+            lookahead=int(depth), terminal_heuristic=heuristic,
         )
 
 
