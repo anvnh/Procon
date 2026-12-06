@@ -369,7 +369,7 @@ class MatchRunner:
             return self._wait(f'API day {wire_day} already submitted. Waiting for the next day...')
         game = normalize_official(config, day_data, seen_global=confirmed_types(state, self.settings.team_id),
                                   binary=self.settings.cpp_binary)
-        if self.settings.lookahead > 1:
+        if self.settings.lookahead > 1 or self.settings.alns_iterations:
             game['road_history'] = self._road_history(wire_day, game['agents'])
         seconds = self.settings.seconds
         if self.settings.mode == 'active':
@@ -383,7 +383,9 @@ class MatchRunner:
         plan = plan_day(game, binary=self.settings.cpp_binary, trials=self.settings.trials,
                         seed=self.settings.seed, seed_offset=wire_day, seconds=seconds,
                         lookahead=self.settings.lookahead,
-                        terminal_heuristic=self.settings.terminal_heuristic)
+                        terminal_heuristic=self.settings.terminal_heuristic,
+                        alns_iterations=self.settings.alns_iterations,
+                        alns_workers=self.settings.alns_workers)
         report = plan['report']
         body = official_plan(game, plan, self.game_id, binary=self.settings.cpp_binary)
         endpoint = PRACTICE_ACTIONS if self.settings.mode == 'practice' else ACTIVE_ACTIONS

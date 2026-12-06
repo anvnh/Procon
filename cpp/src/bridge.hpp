@@ -202,4 +202,42 @@ inline void search_budget(const Json &request, int &trials, int &seed, double &s
     if (trials < 1 || trials > 100000 || !std::isfinite(seconds) || seconds <= 0 || seconds > 86400)
         throw std::runtime_error("Invalid search budget");
 }
+
+inline AlnsOptions alns_options(const Json &request) {
+    AlnsOptions options;
+    if (!request.contains("alns"))
+        return options;
+    const auto &json = request.at("alns");
+    if (json.contains("iterations"))
+        options.iterations = json.at("iterations").integer();
+    if (json.contains("workers"))
+        options.workers = json.at("workers").integer();
+    if (json.contains("destruction"))
+        options.destruction = json.at("destruction").integer();
+    if (options.iterations < 0 || options.iterations > 100000 ||
+        options.workers < 1 || options.workers > 8 ||
+        options.destruction < 1 || options.destruction > 100)
+        throw std::runtime_error("Invalid ALNS iteration, worker or destruction limit");
+    if (json.contains("operators")) {
+        const auto name = json.at("operators").str();
+        if (name == "core")
+            options.operators = AlnsOperators::core;
+        else if (name == "routing")
+            options.operators = AlnsOperators::routing;
+        else if (name == "without_local")
+            options.operators = AlnsOperators::without_local;
+        else if (name != "full")
+            throw std::runtime_error("Unknown ALNS operator set");
+    }
+    if (json.contains("acceptance")) {
+        const auto name = json.at("acceptance").str();
+        if (name == "threshold")
+            options.acceptance = AlnsAcceptance::threshold;
+        else if (name == "improving")
+            options.acceptance = AlnsAcceptance::improving;
+        else if (name != "anneal")
+            throw std::runtime_error("Unknown ALNS acceptance schedule");
+    }
+    return options;
+}
 } // namespace hexudon

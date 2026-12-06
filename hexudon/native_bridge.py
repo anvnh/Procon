@@ -50,20 +50,25 @@ def validate_game(game: dict, *, binary=None, timeout=5.0) -> None:
 
 
 def plan_day(game: dict, trials=6, seed=42, seconds=5.0, *, binary=None,
-             seed_offset=0, lookahead=1, terminal_heuristic='coverage') -> dict:
+             seed_offset=0, lookahead=1, terminal_heuristic='coverage',
+             alns_iterations=0, alns_workers=1) -> dict:
     data = request_native({'operation': 'plan', 'game': game, 'trials': trials,
                            'seed': seed, 'seconds': seconds, 'seed_offset': seed_offset,
-                           'lookahead': lookahead, 'terminal_heuristic': terminal_heuristic},
+                           'lookahead': lookahead, 'terminal_heuristic': terminal_heuristic,
+                           'alns': {'iterations': alns_iterations, 'workers': alns_workers}},
                           binary=binary)
     return {'commands': data['actions'], 'official_actions': data['official_actions'],
             'report': data['report']}
 
 
 def rollout(game: dict, trials=6, seed=42, seconds=5.0, *, binary=None,
-            lookahead=1, terminal_heuristic='coverage') -> dict:
+            lookahead=1, terminal_heuristic='coverage',
+            alns_iterations=0, alns_workers=1) -> dict:
     return request_native({'operation': 'rollout', 'game': game, 'trials': trials,
                            'seed': seed, 'seconds': seconds, 'lookahead': lookahead,
-                           'terminal_heuristic': terminal_heuristic}, binary=binary)
+                           'terminal_heuristic': terminal_heuristic,
+                           'alns': {'iterations': alns_iterations, 'workers': alns_workers}},
+                          binary=binary)
 
 
 def select_roles(game: dict, trials=3, seed=17, seconds=9.0, *, binary=None):

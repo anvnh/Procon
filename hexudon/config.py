@@ -13,6 +13,8 @@ from .api import APIContractError, BASE_URL
 DEFAULT_ENV_FILE = Path(__file__).resolve().parent.parent / '.env'
 DEFAULT_LOOKAHEAD = 2
 TERMINAL_HEURISTICS = ('none', 'reserve', 'coverage')
+DEFAULT_ALNS_ITERATIONS = 400
+DEFAULT_ALNS_WORKERS = 4
 
 
 def _unquote_env_value(raw: str) -> str:
@@ -117,6 +119,8 @@ class Settings:
     cpp_binary: str | None = None
     lookahead: int = DEFAULT_LOOKAHEAD
     terminal_heuristic: str = 'coverage'
+    alns_iterations: int = DEFAULT_ALNS_ITERATIONS
+    alns_workers: int = DEFAULT_ALNS_WORKERS
 
     @classmethod
     def from_env(cls) -> 'Settings':
@@ -142,6 +146,13 @@ class Settings:
         heuristic = os.environ.get('HEXUDON_TERMINAL_HEURISTIC', 'coverage').strip()
         if heuristic not in TERMINAL_HEURISTICS:
             raise APIContractError('HEXUDON_TERMINAL_HEURISTIC must be none, reserve, or coverage')
+        try:
+            alns_iterations = int(os.environ.get('HEXUDON_ALNS_ITERATIONS', str(DEFAULT_ALNS_ITERATIONS)))
+            alns_workers = int(os.environ.get('HEXUDON_ALNS_WORKERS', str(DEFAULT_ALNS_WORKERS)))
+        except ValueError as exc:
+            raise APIContractError('HEXUDON_ALNS_ITERATIONS and HEXUDON_ALNS_WORKERS must be integers') from exc
+        if not 0 <= alns_iterations <= 100_000 or not 1 <= alns_workers <= 8:
+            raise APIContractError('ALNS iterations must be 0..100000 and workers must be 1..8')
         return cls(
             base_url=os.environ.get('HEXUDON_BASE_URL', BASE_URL).strip().rstrip('/'),
             token=token,
@@ -154,6 +165,7 @@ class Settings:
             agent_types=parse_agent_types(os.environ.get('HEXUDON_AGENT_TYPES')),
             solver=solver, cpp_binary=os.environ.get('HEXUDON_CPP_BINARY', '').strip() or None,
             lookahead=int(depth), terminal_heuristic=heuristic,
+            alns_iterations=alns_iterations, alns_workers=alns_workers,
         )
 
 

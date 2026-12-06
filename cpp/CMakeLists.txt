@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(hexudon_solver LANGUAGES CXX)
+find_package(Threads REQUIRED)
 add_executable(hexudon_solver src/main.cpp)
+target_link_libraries(hexudon_solver PRIVATE Threads::Threads)
 target_compile_features(hexudon_solver PRIVATE cxx_std_17)
 target_compile_options(hexudon_solver PRIVATE "$<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>")

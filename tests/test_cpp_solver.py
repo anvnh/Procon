@@ -177,6 +177,46 @@ class NativeSolverTests(unittest.TestCase):
         self.assertEqual(checked['score'], plan['report']['score'])
         self.assertEqual(checked['end_agents'], plan['report']['end_agents'])
 
+    def test_alns_repairs_joint_routes_with_shared_stock(self):
+        game = deepcopy(self.game)
+        game.update(day=1, days=1, steps=8, terrain=['plain'] * 64, fuel_capacity=5,
+                    road_conditions={}, agents=[
+                        {'id': 'a', 'position': 0, 'fuel': 5, 'role': 'patrol'},
+                        {'id': 'b', 'position': 8, 'fuel': 5, 'role': 'patrol'},
+                        {'id': 'truck', 'position': 3, 'fuel': -1, 'role': 'refuel'},
+                    ], spots=[
+                        {'cell': 1, 'chain': 'A', 'stock': 1},
+                        {'cell': 2, 'chain': 'B', 'stock': 1},
+                        {'cell': 9, 'chain': 'C', 'stock': 1},
+                        {'cell': 10, 'chain': 'D', 'stock': 1},
+                    ])
+        warm = [[-8], [-8], [-8]]
+        result = request_native({'operation': 'refine', 'game': game, 'official_actions': warm,
+                                 'seed': 42, 'trials': 2, 'seconds': .25, 'lookahead': 2,
+                                 'alns': {'iterations': 50, 'workers': 2}})
+        report = result['report']
+        validated = simulate_official(game, result['official_actions'])
+        self.assertEqual(report['score'], {'new_match_types': 4, 'day_types': 4, 'servings': 4})
+        self.assertEqual(report['score'], validated['score'])
+        self.assertEqual(report['end_agents'], validated['end_agents'])
+        self.assertEqual(report['alns']['simulator_rejected'], 0)
+        self.assertEqual(len(report['alns']['worker_iterations']), 2)
+        self.assertEqual(report['alns']['initial_score'], [0, 0, 0])
+
+    def test_alns_retains_forecast_and_keeps_warm_plan_on_timeout(self):
+        base = plan_day(self.game, trials=2, seconds=.15, lookahead=2)
+        request = {'operation': 'refine', 'game': self.game,
+                   'official_actions': base['official_actions'], 'seed': 42, 'trials': 2,
+                   'lookahead': 2, 'alns': {'iterations': 60}}
+        timed_out = request_native({**request, 'seconds': .0001})
+        self.assertEqual(timed_out['official_actions'], base['official_actions'])
+        result = request_native({**request, 'seconds': .25})
+        validated = simulate_official(self.game, result['official_actions'])
+        metrics = result['report']['alns']
+        self.assertEqual(result['report']['score'], validated['score'])
+        self.assertGreaterEqual(metrics['selected_forecast'], metrics['baseline_forecast'])
+        self.assertEqual(metrics['accepted'] + metrics['rejected'], metrics['iterations'])
+
     def test_planner_refuels_empty_small_tank_for_next_day(self):
         game = deepcopy(self.game)
         game.update(terrain=['plain'] * 64, spots=[], steps=6, fuel_capacity=3,

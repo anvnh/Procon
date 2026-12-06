@@ -22,7 +22,7 @@ temporary=$(mktemp -d "$build_dir/.hexudon-build.XXXXXX")
 trap 'rm -rf -- "$temporary"' EXIT
 trap 'exit 1' HUP INT TERM
 
-"$compiler" -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Wpedantic \
+"$compiler" -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -pthread \
     "$root/cpp/src/main.cpp" -o "$temporary/hexudon_solver"
 
 # Record which binary belongs to the input signature before publishing it.

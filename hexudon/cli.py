@@ -31,7 +31,8 @@ def solve(game: dict, args, output_path: str):
         seed=args.seed, binary=getattr(args, 'cpp_binary', None))
     plan = plan_day(game, trials=args.trials, seed=args.seed, seconds=args.seconds,
                     binary=args.cpp_binary, lookahead=args.lookahead,
-                    terminal_heuristic=args.terminal_heuristic)
+                    terminal_heuristic=args.terminal_heuristic,
+                    alns_iterations=args.alns_iterations, alns_workers=args.alns_workers)
     report = plan['report']
     output = {
         'format': 'HEXUDON-NEUTRAL-PLAN-v1',
@@ -61,9 +62,13 @@ def make_parser(settings: Settings | None = None):
         q.add_argument('--seed',type=int,default=settings.seed)
         if lookahead:
             q.add_argument('--lookahead', type=int, choices=range(1, 5),
-                           default=settings.lookahead, help='days to plan, including today')
+                           default=settings.lookahead, help='days in the initial lookahead, including today')
             q.add_argument('--terminal-heuristic', choices=TERMINAL_HEURISTICS,
                            default=settings.terminal_heuristic)
+            q.add_argument('--alns-iterations', type=int, default=settings.alns_iterations,
+                           help='base iterations per ALNS worker (0 uses only lookahead)')
+            q.add_argument('--alns-workers', type=int, choices=range(1, 9),
+                           default=settings.alns_workers)
 
     def connection_options(q):
         q.add_argument('--base-url',default=settings.base_url)
@@ -153,6 +158,8 @@ def live_settings(args):
                    cpp_binary=getattr(args, 'cpp_binary', settings.cpp_binary),
                    lookahead=getattr(args, 'lookahead', settings.lookahead),
                    terminal_heuristic=getattr(args, 'terminal_heuristic', settings.terminal_heuristic),
+                   alns_iterations=getattr(args, 'alns_iterations', settings.alns_iterations),
+                   alns_workers=getattr(args, 'alns_workers', settings.alns_workers),
                    poll_seconds=getattr(args, 'poll_seconds', settings.poll_seconds),
                    runtime_dir=getattr(args, 'runtime_dir', settings.runtime_dir),
                    agent_types=(parse_agent_types(args.agent_types)
@@ -190,7 +197,8 @@ def run(args):
                                seed=args.seed, binary=args.cpp_binary)
         out = rollout(game, trials=args.trials, seconds=args.seconds,
                       seed=args.seed, binary=args.cpp_binary, lookahead=args.lookahead,
-                      terminal_heuristic=args.terminal_heuristic)
+                      terminal_heuristic=args.terminal_heuristic,
+                      alns_iterations=args.alns_iterations, alns_workers=args.alns_workers)
         save_json(args.output,out)
         print('Offline multi-day projection:', {k:out[k] for k in ('new_match_types','sum_daily_types','total_servings')})
         return

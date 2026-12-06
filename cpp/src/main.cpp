@@ -85,7 +85,7 @@ int main() {
         if (operation == "validate") {
             std::cout << Json(Json::Object{{"valid", true}}).dump() << '\n';
         } else if (operation == "plan" || operation == "roles" ||
-                   operation == "rollout") {
+                   operation == "rollout" || operation == "refine") {
             int trials, seed;
             double seconds;
             search_budget(request, trials, seed, seconds);
@@ -103,13 +103,26 @@ int main() {
                 else if (mode != "coverage")
                     throw std::runtime_error("Unknown lookahead terminal heuristic");
             }
-            Json response = operation == "roles"
+            const auto alns = alns_options(request);
+            Json response;
+            if (operation == "refine") {
+                const auto start = Clock::now();
+                const auto end = start + std::chrono::duration_cast<Clock::duration>(
+                    std::chrono::duration<double>(seconds));
+                Grid grid(game);
+                auto actions = parse_official_actions(game, grid, request.at("official_actions"));
+                DayPlan warm{actions, simulate(game, grid, actions)};
+                response = refine_day(game, serialize_plan(game, grid, warm, 0, start),
+                                      trials, seed, start, end, lookahead, alns);
+            } else {
+                response = operation == "roles"
                                 ? (has_unknown_roles(request.at("game"))
                                        ? select_roles(game, trials, seed, seconds)
                                        : fixed_roles(request.at("game")))
                             : operation == "rollout"
-                                ? rollout(game, trials, seed, seconds, lookahead)
-                                : lookahead_plan(game, trials, seed, seconds, lookahead);
+                                ? rollout(game, trials, seed, seconds, lookahead, alns)
+                                : solve_day(game, trials, seed, seconds, lookahead, alns);
+            }
             std::cout << response.dump() << '\n';
         } else if (operation == "simulate") {
             Grid grid(game);

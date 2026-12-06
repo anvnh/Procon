@@ -1,5 +1,5 @@
 #pragma once
-#include "lookahead.hpp"
+#include "alns.hpp"
 
 namespace hexudon {
 // Evaluate short forecasts locally; the server only receives the chosen types.
@@ -117,13 +117,13 @@ inline Json select_roles(const Game &g, int trials, int seed, double seconds) {
 }
 
 inline Json rollout(Game projection, int trials, int seed, double seconds,
-                    LookaheadOptions options) {
+                    LookaheadOptions options, const AlnsOptions &alns) {
     const auto initial_types = projection.global_types;
     Json::Array reports;
     int daily_types = 0, servings = 0;
     for (int day = projection.day; day <= projection.days; ++day) {
-        auto response = lookahead_plan(projection, trials,
-            int((unsigned(seed) + unsigned(day - 1)) & 0x7fffffffU), seconds, options);
+        auto response = solve_day(projection, trials,
+            int((unsigned(seed) + unsigned(day - 1)) & 0x7fffffffU), seconds, options, alns);
         auto actions = parse_actions(projection, response.at("actions"));
         Grid grid(projection);
         auto result = simulate(projection, grid, actions);
