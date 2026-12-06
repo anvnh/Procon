@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import random
 import subprocess
 import tempfile
 import unittest
@@ -115,10 +116,20 @@ class NativeSolverTests(unittest.TestCase):
         self.assertEqual(native['official_actions'][0],[-steps])
 
     def test_randomized_multi_day_plans_and_refuels(self):
-        from benchmarks.compare import generate
-        total_refuels=0
+        total_refuels = 0
         for seed in range(12):
-            game=generate(seed)
+            rng = random.Random(seed)
+            game = deepcopy(self.game)
+            terrain = rng.choices(['plain', 'road', 'mountain'], [75, 18, 7], k=64)
+            starts = {agent['position'] for agent in game['agents']}
+            for cell in starts:
+                terrain[cell] = 'plain'
+            cells = [cell for cell, kind in enumerate(terrain)
+                     if kind == 'plain' and cell not in starts]
+            game.update(terrain=terrain, steps=36, days=7, spots=[
+                {'cell': cell, 'chain': str(i % 9), 'stock': rng.randint(1, 2)}
+                for i, cell in enumerate(rng.sample(cells, 18))
+            ])
             for day in range(1,4):
                 game['day']=day
                 game['road_conditions']={
@@ -140,6 +151,17 @@ class NativeSolverTests(unittest.TestCase):
             for cell,kind in enumerate(game['terrain']) if kind=='road'}
         result=rollout(game,trials=1,seconds=.05)
         self.assertEqual(result['projected_road_conditions']['11'],'jam')
+
+    def test_planner_refuels_empty_small_tank_for_next_day(self):
+        game = deepcopy(self.game)
+        game.update(terrain=['plain'] * 64, spots=[], steps=6, fuel_capacity=3,
+                    agents=[
+                        {'id': 'p', 'position': 3, 'fuel': 0, 'role': 'patrol'},
+                        {'id': 'r', 'position': 2, 'fuel': -1, 'role': 'refuel'},
+                    ])
+        plan = plan_day(game, trials=1, seconds=.1)
+        native = simulate_official(game, plan['official_actions'])
+        self.assertEqual(native['end_agents'][0]['fuel'], 3)
 
     def test_empty_map_no_trucks_and_tiny_budget(self):
         games=[]

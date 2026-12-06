@@ -111,16 +111,16 @@ struct Grid {
         return {nodes, dist[dst], 0};
     }
     Routes fuel_routes(int src, int available, int limit, Deadline end,
-                       const std::vector<int> *road_usage = nullptr) const {
+                       const std::vector<int> *road_usage = nullptr,
+                       const std::vector<bool> *targets = nullptr) const {
         const int N = int(neighbors.size());
         Routes result(N);
-        if (available < 0 || limit <= 0)
+        if (available < 0 || limit <= 0 || expired(end))
             return result;
 
-        const size_t F = size_t(available) + 1;
         const bool avoid_road = (game.day < game.days);
 
-        auto run_1d = [&](int mode) {
+        auto run_1d = [&](bool prioritize_time) {
             std::vector<int> best_k1(N, INF), best_k2(N, INF), best_t(N, INF),
                 best_fs(N, INF), parent(N, -1);
             using Item = std::tuple<int, int, int>;
@@ -151,15 +151,12 @@ struct Grid {
                     rpen = (used > 0) ? 3 : 1;
                 }
                 int nk1, nk2;
-                if (mode == 0) {
+                if (prioritize_time) {
                     nk1 = nt;
                     nk2 = k2 + fuels[u] * 4 + rpen;
-                } else if (mode == 1) {
+                } else {
                     nk1 = nfs;
                     nk2 = k2 + times[u] * 4 + rpen;
-                } else {
-                    nk1 = k1 + times[u] * 2 + fuels[u] * 2 + rpen;
-                    nk2 = nt;
                 }
                 for (int v : neighbors[u]) {
                     if (nk1 < best_k1[v] ||
@@ -174,7 +171,8 @@ struct Grid {
                 }
             }
             for (int dst = 0; dst < N; ++dst) {
-                if (dst == src || best_t[dst] >= INF)
+                if (dst == src || best_t[dst] >= INF ||
+                    (targets && !(*targets)[dst]))
                     continue;
                 int rem_f = available - best_fs[dst];
                 std::vector<int> nodes{dst};
@@ -188,11 +186,9 @@ struct Grid {
             }
         };
 
-        if (available >= limit * 2 || size_t(N) * F > 180000ULL) {
-            run_1d(0);
-            run_1d(1);
-            if (available < limit * 2)
-                run_1d(2);
+        if (available >= 2LL * limit) {
+            run_1d(true);
+            run_1d(false);
             for (int dst = 0; dst < N; ++dst) {
                 auto &opts = result[dst];
                 if (opts.size() <= 1)
@@ -215,79 +211,81 @@ struct Grid {
             return result;
         }
 
-        const size_t total = size_t(N) * F;
-        std::vector<int> dist(total, INF);
-        std::vector<int> rcnt(total, INF);
-        std::vector<int> parent(total, -1);
-
-        using Item = std::tuple<int, int, int>; // (time, road_penalty, idx)
-        std::priority_queue<Item, std::vector<Item>, std::greater<Item>> q;
-        int start_idx = int(size_t(src) * F + size_t(available));
-        dist[start_idx] = 0;
-        rcnt[start_idx] = 0;
-        q.emplace(0, 0, start_idx);
-
-        int processed = 0;
-        while (!q.empty()) {
-            if ((++processed & 255) == 0 && expired(end))
-                break;
-            auto [t, rc, idx] = q.top();
-            q.pop();
-            if (t > dist[idx] || (t == dist[idx] && rc > rcnt[idx]))
-                continue;
-            int u = int(size_t(idx) / F);
-            int f = int(size_t(idx) % F);
-            int nt = t + times[u];
-            int ff = f - fuels[u];
-            if (nt > limit || ff < 0)
-                continue;
-            int rpen = 0;
-            if (avoid_road && game.terrain[u] == "road") {
-                int used = (road_usage && u < int(road_usage->size()))
-                               ? (*road_usage)[u]
-                               : 0;
-                rpen = (used > 0) ? 4 : 1;
-            }
-            int nrc = rc + rpen;
-            for (int v : neighbors[u]) {
-                int nidx = int(size_t(v) * F + size_t(ff));
-                if (nt < dist[nidx] || (nt == dist[nidx] && nrc < rcnt[nidx])) {
-                    dist[nidx] = nt;
-                    rcnt[nidx] = nrc;
-                    parent[nidx] = idx;
-                    q.emplace(nt, nrc, nidx);
+        struct Label {
+            int time = INF, road_penalty = 0, parent = -1;
+        };
+        // Every move spends fuel, so a fuel layer is final before we expand it.
+        // Removing any cycle improves both time and fuel, bounding useful paths.
+        const int max_spent = std::min(available, 2 * (N - 1));
+        std::vector<Label> labels(size_t(max_spent + 1) * N);
+        std::vector<int> best_time(N, INF), road_penalty(N, 0);
+        if (avoid_road)
+            for (int u = 0; u < N; ++u)
+                if (game.terrain[u] == "road")
+                    road_penalty[u] = (road_usage && u < int(road_usage->size()) &&
+                                       (*road_usage)[u] > 0) ? 4 : 1;
+        labels[src].time = 0;
+        int furthest_spent = 0;
+        for (int spent = 0; spent <= furthest_spent && !expired(end); ++spent) {
+            for (int u = 0; u < N; ++u) {
+                int idx = spent * N + u;
+                const auto &label = labels[idx];
+                // An earlier layer already reached this cell with more fuel.
+                if (label.time >= best_time[u])
+                    continue;
+                best_time[u] = label.time;
+                int next_spent = spent + fuels[u];
+                int next_time = label.time + times[u];
+                if (next_spent > max_spent || next_time > limit)
+                    continue;
+                int next_penalty = label.road_penalty + road_penalty[u];
+                auto cost = std::tie(next_time, next_penalty);
+                for (int v : neighbors[u]) {
+                    auto &next = labels[next_spent * N + v];
+                    auto previous_cost = std::tie(next.time, next.road_penalty);
+                    if (cost > previous_cost)
+                        continue;
+                    if (cost == previous_cost) {
+                        // Match the priority order of predecessors in Dijkstra.
+                        const auto &parent = labels[next.parent];
+                        if (std::tie(label.time, label.road_penalty, u) >=
+                            std::make_tuple(parent.time, parent.road_penalty,
+                                            next.parent % N))
+                            continue;
+                    }
+                    next = {next_time, next_penalty, idx};
+                    furthest_spent = std::max(furthest_spent, next_spent);
                 }
             }
         }
 
         for (int dst = 0; dst < N; ++dst) {
-            if (dst == src)
+            if (dst == src || (targets && !(*targets)[dst]))
                 continue;
             int best_t = INF;
             std::vector<std::pair<int, int>> pareto;
-            for (int f = available; f >= 0; --f) {
-                int t = dist[size_t(dst) * F + size_t(f)];
+            for (int spent = 0; spent <= furthest_spent; ++spent) {
+                int t = labels[spent * N + dst].time;
                 if (t < best_t) {
                     best_t = t;
-                    pareto.push_back({t, f});
+                    pareto.push_back({t, spent});
                 }
             }
             std::reverse(pareto.begin(), pareto.end());
             if (pareto.size() > 5) {
                 auto last = pareto.back();
                 pareto.resize(4);
-                if (pareto.back() != last)
-                    pareto.push_back(last);
+                pareto.push_back(last);
             }
-            for (auto [t, f] : pareto) {
-                int cur = int(size_t(dst) * F + size_t(f));
+            for (auto [t, spent] : pareto) {
+                int cur = spent * N + dst;
                 std::vector<int> nodes{dst};
-                while (cur != start_idx) {
-                    cur = parent[cur];
-                    nodes.push_back(int(size_t(cur) / F));
+                while (cur != src) {
+                    cur = labels[cur].parent;
+                    nodes.push_back(cur % N);
                 }
                 std::reverse(nodes.begin(), nodes.end());
-                result[dst].push_back({std::move(nodes), t, f});
+                result[dst].push_back({std::move(nodes), t, available - spent});
             }
         }
         return result;

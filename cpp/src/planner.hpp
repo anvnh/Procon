@@ -1,9 +1,11 @@
 #pragma once
 #include "simulator.hpp"
+#include <bitset>
 #include <numeric>
 #include <random>
 
 namespace hexudon {
+using BoardMask = std::bitset<32 * 32>;
 struct Hub {
     int agent, cell, arrive;
     std::vector<int> path;
@@ -11,15 +13,49 @@ struct Hub {
 struct PatrolState {
     int agent, pos, fuel, t = 0;
     int must_stay_until = 0;
-    std::set<int> seen;
+    BoardMask seen;
     std::vector<Command> commands;
 };
+struct LayoutStock {
+    std::vector<int> servings, brands;
+    BoardMask global, day;
+    int remaining_spots;
+    int focus_brand = -1;
+
+    LayoutStock(const Game &g, const std::string *focus)
+        : remaining_spots(int(g.spots.size())) {
+        std::map<std::string, size_t> ids;
+        for (const auto &spot : g.spots) {
+            auto [it, inserted] = ids.try_emplace(spot.chain, ids.size());
+            if (inserted) {
+                global[it->second] = g.global_types.count(spot.chain) != 0;
+                day[it->second] = g.day_types.count(spot.chain) != 0;
+                if (focus && *focus == spot.chain)
+                    focus_brand = int(it->second);
+            }
+            brands.push_back(int(it->second));
+            servings.push_back(spot.stock);
+        }
+    }
+};
 struct Proposal {
-    int agent = -1, hub_idx = -1, wait = 0, elapsed = 0, fuel = 0;
+    int hub_idx = -1, wait = 0, elapsed = 0, fuel = 0;
     std::vector<Route> legs;
-    std::vector<int> visits;
     double utility = -1e100;
 };
+inline void collect_spot(const Game &g, PatrolState &state,
+                         LayoutStock &stock, int cell) {
+    int spot = g.spot_at[cell];
+    if (spot < 0 || state.seen[cell])
+        return;
+    state.seen.set(cell);
+    if (stock.servings[spot] > 0) {
+        if (--stock.servings[spot] == 0)
+            --stock.remaining_spots;
+        stock.global.set(stock.brands[spot]);
+        stock.day.set(stock.brands[spot]);
+    }
+}
 inline double random_unit(std::mt19937 &rng) {
     return std::generate_canonical<double, 53>(rng);
 }
@@ -243,8 +279,7 @@ inline std::vector<std::vector<Hub>> hub_layouts(const Game &g,
 inline Proposal
 candidate(const Game &g, const PatrolState &state, const Routes &routes,
           const std::vector<Hub> &hubs, const std::vector<Routes> &full,
-          const std::vector<int> &stock, const std::set<std::string> &global,
-          const std::set<std::string> &day, const std::vector<int> &anchors,
+          const LayoutStock &stock, const std::vector<int> &anchors,
           const std::vector<int> &daily_road_use, std::mt19937 &rng,
           Deadline end) {
     Proposal best;
@@ -256,68 +291,67 @@ candidate(const Game &g, const PatrolState &state, const Routes &routes,
     const bool large_tank = (g.capacity >= 250);
     const int my_anchor = anchors[state.agent];
 
-    auto consider = [&](std::vector<Route> legs, int hub_idx, int wait,
-                        int fuel) {
-        int elapsed = wait;
-        int fresh_road_exits = 0;
-        int hot_road_exits = 0;
-        for (const auto &leg : legs) {
-            elapsed += leg.time;
-            if (g.day < g.days) {
-                for (size_t k = 0; k + 1 < leg.nodes.size(); ++k) {
-                    int u = leg.nodes[k];
-                    if (g.terrain[u] == "road") {
-                        if (daily_road_use[u] > 0)
-                            ++hot_road_exits;
-                        else
-                            ++fresh_road_exits;
-                    }
-                }
-            }
-        }
+    auto consider = [&](const Route &first, const Route *second, int hub_idx,
+                        int wait) {
+        const Route &last = second ? *second : first;
+        int elapsed = wait + first.time + (second ? second->time : 0);
         if (elapsed < 1 || elapsed > g.steps - state.t)
             return;
-
-        std::set<int> visited = state.seen;
-        std::set<std::string> fresh_global, fresh_day;
-        std::vector<int> visits;
+        int fuel = last.fuel;
+        int fresh_road_exits = 0;
+        int hot_road_exits = 0;
+        BoardMask visited = state.seen;
+        BoardMask collected;
+        int fresh_global = 0, fresh_day = 0;
         int servings = 0;
-        for (const auto &leg : legs)
+        auto scan = [&](const Route &leg) {
             for (size_t k = 1; k < leg.nodes.size(); ++k) {
+                int from = leg.nodes[k - 1];
+                if (g.day < g.days && g.terrain[from] == "road") {
+                    if (daily_road_use[from] > 0)
+                        ++hot_road_exits;
+                    else
+                        ++fresh_road_exits;
+                }
                 int cell = leg.nodes[k], spot = g.spot_at[cell];
-                if (spot < 0 || !visited.insert(cell).second)
+                if (spot < 0 || visited[cell] || stock.servings[spot] <= 0)
                     continue;
-                visits.push_back(cell);
-                if (stock[spot] <= 0)
-                    continue;
+                visited.set(cell);
                 ++servings;
-                auto chain = g.spots[spot].chain;
-                if (!global.count(chain))
-                    fresh_global.insert(chain);
-                if (!day.count(chain))
-                    fresh_day.insert(chain);
+                int brand = stock.brands[spot];
+                if (!collected[brand]) {
+                    collected.set(brand);
+                    fresh_global += !stock.global[brand];
+                    fresh_day += !stock.day[brand];
+                }
             }
+        };
+        scan(first);
+        if (second)
+            scan(*second);
         if (!servings)
             return;
 
-        int fuel_spent =
-            (legs.size() == 1)
-                ? (state.fuel - fuel)
-                : ((state.fuel - legs[0].fuel) + (g.capacity - fuel));
+        int fuel_spent = state.fuel - first.fuel;
+        if (second)
+            fuel_spent += g.capacity - fuel;
         // Chi han che an suat trung khi xang con lai duoi muc du tru an toan
-        if (g.day < g.days && fresh_global.empty() && fresh_day.empty()) {
+        if (g.day < g.days && fresh_global == 0 && fresh_day == 0) {
             if (fuel < safe_reserve && (fuel_spent > 2 || elapsed > 4))
                 return;
         }
 
-        double base = 1000000.0 * fresh_global.size() +
-                      20000.0 * fresh_day.size() + 120.0 * servings;
+        double base = 1000000.0 * fresh_global +
+                      20000.0 * fresh_day + 120.0 * servings;
+        int focus = stock.focus_brand;
+        if (focus >= 0 && collected[focus] && !stock.day[focus])
+            base += stock.global[focus] ? 160000.0 : 4000000.0;
         if (hub_idx >= 0 && state.fuel < g.capacity / 2)
             base *= 1.15;
 
         double sector_mult = 1.0;
-        if (my_anchor >= 0 && !visits.empty() && !fresh_day.empty()) {
-            int dst_cell = legs.back().nodes.back();
+        if (my_anchor >= 0 && fresh_day > 0) {
+            int dst_cell = last.nodes.back();
             int d_my = hex_distance(g.width, dst_cell, my_anchor);
             int d_other = INF;
             for (size_t k = 0; k < anchors.size(); ++k)
@@ -343,25 +377,25 @@ candidate(const Game &g, const PatrolState &state, const Routes &routes,
                                       : 0.0);
         double utility = base * sector_mult / std::pow(1.0 + eff_cost, 0.85) *
                          risk * penalty * (0.91 + 0.18 * random_unit(rng));
-        if (utility > best.utility)
-            best = {state.agent,     hub_idx,           wait,   elapsed, fuel,
-                    std::move(legs), std::move(visits), utility};
+        if (utility > best.utility) {
+            best = {hub_idx, wait, elapsed, fuel, {first}, utility};
+            if (second)
+                best.legs.push_back(*second);
+        }
     };
 
+    const std::vector<Route> at_current_cell{{{state.pos}, 0, state.fuel}};
     for (size_t s = 0; s < g.spots.size(); ++s) {
         if (expired(end))
             break;
         int cell = g.spots[s].cell;
-        if (stock[s] <= 0 || state.seen.count(cell))
+        if (stock.servings[s] <= 0 || state.seen[cell])
             continue;
         for (const auto &route : routes[cell])
-            consider({route}, -1, 0, route.fuel);
+            consider(route, nullptr, -1, 0);
         for (size_t h = 0; h < hubs.size(); ++h) {
-            std::vector<Route> to;
-            if (state.pos == hubs[h].cell)
-                to.push_back(Route{{state.pos}, 0, state.fuel});
-            else
-                to = routes[hubs[h].cell];
+            const auto &to = state.pos == hubs[h].cell
+                                 ? at_current_cell : routes[hubs[h].cell];
             const auto &onward = full[h][cell];
             for (size_t a = 0; a < std::min<size_t>(3, to.size()); ++a) {
                 int arrival = state.t + to[a].time;
@@ -369,7 +403,7 @@ candidate(const Game &g, const PatrolState &state, const Routes &routes,
                     continue;
                 int wait = std::max(1, hubs[h].arrive - arrival + 1);
                 for (size_t b = 0; b < std::min<size_t>(3, onward.size()); ++b)
-                    consider({to[a], onward[b]}, int(h), wait, onward[b].fuel);
+                    consider(to[a], &onward[b], int(h), wait);
             }
         }
     }
@@ -379,47 +413,47 @@ candidate(const Game &g, const PatrolState &state, const Routes &routes,
 inline Actions run_layout(const Game &g, const Grid &grid,
                           const std::vector<Hub> &hubs,
                           const std::vector<int> &anchors, int seed,
-                          Deadline end) {
+                          Deadline end, const std::string *focus = nullptr) {
     std::mt19937 rng(seed);
     Actions commands(g.agents.size());
     std::vector<PatrolState> states;
     std::vector<int> daily_road_use(g.terrain.size(), 0);
 
-    std::vector<int> stock;
+    LayoutStock stock(g, focus);
+    std::vector<bool> targets(g.terrain.size(), false);
     for (const auto &s : g.spots)
-        stock.push_back(s.stock);
-    auto global = g.global_types, day = g.day_types;
+        targets[s.cell] = true;
+    for (const auto &h : hubs)
+        targets[h.cell] = true;
+
+    auto collect_route = [&](PatrolState &state, const Route &route) {
+        for (size_t i = 1; i < route.nodes.size(); ++i)
+            collect_spot(g, state, stock, route.nodes[i]);
+    };
 
     for (size_t i = 0; i < g.agents.size(); ++i) {
         if (!g.agents[i].patrol)
             continue;
         PatrolState st{int(i), g.agents[i].position, g.agents[i].fuel, 0, 0, {},
                        {}};
-        int s = g.spot_at[st.pos];
-        if (s >= 0) {
-            st.seen.insert(st.pos);
-            if (stock[s] > 0) {
-                --stock[s];
-                global.insert(g.spots[s].chain);
-                day.insert(g.spots[s].chain);
-            }
-        }
+        collect_spot(g, st, stock, st.pos);
         states.push_back(std::move(st));
     }
 
     std::vector<Routes> full;
     for (const auto &h : hubs)
-        full.push_back(grid.fuel_routes(h.cell, g.capacity, g.steps, end));
+        full.push_back(grid.fuel_routes(h.cell, g.capacity, g.steps, end,
+                                        nullptr, &targets));
     std::vector<int> hub_last_t(hubs.size(), -1);
 
-    // Cache fuel_routes theo tung xe tuan tra -> chi tinh lai cho xe vua di
-    // chuyen (~4x faster)
+    // Recompute a patrol's routes after its position, fuel, or time changes.
     std::vector<Routes> patrol_routes(states.size());
     std::vector<bool> route_dirty(states.size(), true);
 
     int decisions = std::max(
         20, int(g.spots.size() * std::max<size_t>(1, states.size())) + 16);
-    for (int iter = 0; iter < decisions && !expired(end); ++iter) {
+    for (int iter = 0; iter < decisions && stock.remaining_spots > 0 &&
+                       !expired(end); ++iter) {
         Proposal best;
         int chosen = -1;
         for (size_t i = 0; i < states.size(); ++i) {
@@ -430,12 +464,12 @@ inline Actions run_layout(const Game &g, const Grid &grid,
             if (route_dirty[i]) {
                 patrol_routes[i] = grid.fuel_routes(
                     states[i].pos, states[i].fuel, g.steps - states[i].t, end,
-                    &daily_road_use);
+                    &daily_road_use, &targets);
                 route_dirty[i] = false;
             }
             auto p =
                 candidate(g, states[i], patrol_routes[i], hubs, full, stock,
-                          global, day, anchors, daily_road_use, rng, end);
+                          anchors, daily_road_use, rng, end);
             if (p.utility > best.utility) {
                 best = std::move(p);
                 chosen = int(i);
@@ -446,6 +480,7 @@ inline Actions run_layout(const Game &g, const Grid &grid,
         auto &state = states[chosen];
         append_moves(state.commands, best.legs[0]);
         record_road_usage(g, grid, best.legs[0], daily_road_use);
+        collect_route(state, best.legs[0]);
         if (best.legs.size() > 1) {
             int finish_refuel_t = state.t + best.legs[0].time + best.wait;
             if (best.hub_idx >= 0)
@@ -454,23 +489,12 @@ inline Actions run_layout(const Game &g, const Grid &grid,
             state.commands.push_back({false, best.wait});
             append_moves(state.commands, best.legs[1]);
             record_road_usage(g, grid, best.legs[1], daily_road_use);
+            collect_route(state, best.legs[1]);
         }
         state.t += best.elapsed;
         state.pos = best.legs.back().nodes.back();
         state.fuel = best.fuel;
         route_dirty[chosen] = true;
-        for (int cell : best.visits) {
-            state.seen.insert(cell);
-            int s = g.spot_at[cell];
-            if (stock[s] > 0) {
-                --stock[s];
-                global.insert(g.spots[s].chain);
-                day.insert(g.spots[s].chain);
-            }
-        }
-        if (std::none_of(stock.begin(), stock.end(),
-                         [](int n) { return n > 0; }))
-            break;
     }
 
     std::vector<bool> refueled_eod(states.size(), false);
@@ -491,16 +515,18 @@ inline Actions run_layout(const Game &g, const Grid &grid,
             t_time = hub_last_t[h];
         }
         bool run_sweep = (t_time <= g.steps - 1 && !expired(end)) &&
-                         (g.day < g.days || t_time <= g.steps - 15);
+                         (g.day < g.days || t_time <= g.steps - 2);
         if (run_sweep) {
             std::vector<int> need;
             for (size_t i = 0; i < states.size(); ++i) {
                 if (refueled_eod[i] || states[i].t > g.steps - 1)
                     continue;
                 if (g.day == g.days) {
-                    if (states[i].fuel < 25 && states[i].t <= g.steps - 15)
+                    if (states[i].fuel < std::min(25, g.capacity) &&
+                        states[i].t <= g.steps - 2)
                         need.push_back(int(i));
-                } else if (states[i].fuel < g.capacity - 10) {
+                } else if (states[i].fuel <
+                           g.capacity - std::min(10, g.capacity / 4)) {
                     need.push_back(int(i));
                 }
             }
@@ -655,6 +681,7 @@ inline Actions run_layout(const Game &g, const Grid &grid,
                                     append_moves(ps.commands, best_rp);
                                     record_road_usage(g, grid, best_rp,
                                                       daily_road_use);
+                                    collect_route(ps, best_rp);
                                     ps.t += best_rp.time;
                                     ps.pos = best_m;
                                     ps.fuel = best_rp.fuel;
@@ -679,12 +706,12 @@ inline Actions run_layout(const Game &g, const Grid &grid,
         commands[truck_agent] = std::move(t_cmds);
     }
 
-    // Second Wave: xe vua duoc bom day 100 ma con du >= 12 steps -> chay tiep
     std::vector<Hub> no_hubs;
     std::vector<Routes> no_full;
     std::vector<int> wave_idx;
     for (size_t i = 0; i < states.size(); ++i) {
-        if (refueled_eod[i] && states[i].must_stay_until <= g.steps - 12) {
+        if (refueled_eod[i] &&
+            states[i].must_stay_until <= g.steps - grid.times[states[i].pos]) {
             int w = states[i].must_stay_until - states[i].t;
             if (w > 0) {
                 states[i].commands.push_back({false, w});
@@ -695,7 +722,8 @@ inline Actions run_layout(const Game &g, const Grid &grid,
         }
     }
     if (!wave_idx.empty() && !expired(end)) {
-        for (int iter = 0; iter < 48 && !expired(end); ++iter) {
+        for (int iter = 0; iter < 48 && stock.remaining_spots > 0 &&
+                           !expired(end); ++iter) {
             Proposal best;
             int chosen = -1;
             for (int idx : wave_idx) {
@@ -706,11 +734,11 @@ inline Actions run_layout(const Game &g, const Grid &grid,
                 if (route_dirty[idx]) {
                     patrol_routes[idx] = grid.fuel_routes(
                         states[idx].pos, states[idx].fuel,
-                        g.steps - states[idx].t, end, &daily_road_use);
+                        g.steps - states[idx].t, end, &daily_road_use, &targets);
                     route_dirty[idx] = false;
                 }
                 auto p = candidate(g, states[idx], patrol_routes[idx], no_hubs,
-                                   no_full, stock, global, day, anchors,
+                                   no_full, stock, anchors,
                                    daily_road_use, rng, end);
                 if (p.utility > best.utility) {
                     best = std::move(p);
@@ -722,19 +750,11 @@ inline Actions run_layout(const Game &g, const Grid &grid,
             auto &st = states[chosen];
             append_moves(st.commands, best.legs[0]);
             record_road_usage(g, grid, best.legs[0], daily_road_use);
+            collect_route(st, best.legs[0]);
             st.t += best.elapsed;
             st.pos = best.legs.back().nodes.back();
             st.fuel = best.fuel;
             route_dirty[chosen] = true;
-            for (int cell : best.visits) {
-                st.seen.insert(cell);
-                int s = g.spot_at[cell];
-                if (stock[s] > 0) {
-                    --stock[s];
-                    global.insert(g.spots[s].chain);
-                    day.insert(g.spots[s].chain);
-                }
-            }
         }
     }
 
@@ -755,25 +775,43 @@ inline Json plan_day(const Game &g, int trials, int seed, double seconds) {
 
     Actions best(g.agents.size(), {{false, g.steps}});
     auto best_sim = simulate(g, grid, best);
-    double best_score = best_sim.strategic_score(g);
+    auto best_score = best_sim.strategic_score(g);
     int tried = 0;
 
     auto layouts = hub_layouts(g, grid, trials, seed, end);
-    int total_runs = std::max(int(layouts.size()) * 3, trials * 4);
-    for (int r = 0; r < total_runs; ++r) {
-        if (r > 0 && expired(end))
-            break;
-        const auto &layout = layouts[r % layouts.size()];
+    size_t best_layout = 0;
+    auto evaluate = [&](size_t layout, int run, const std::string *focus) {
         auto actions =
-            run_layout(g, grid, layout, anchors,
-                       int(unsigned(seed) + unsigned(r) * 1021U), end);
+            run_layout(g, grid, layouts[layout], anchors,
+                       int(unsigned(seed) + unsigned(run) * 1021U), end, focus);
         auto sim = simulate(g, grid, actions);
-        double sc = sim.strategic_score(g);
+        auto sc = sim.strategic_score(g);
         ++tried;
         if (sc > best_score) {
             best_score = sc;
             best = std::move(actions);
             best_sim = std::move(sim);
+            best_layout = layout;
+        }
+    };
+    int total_runs = std::max(int(layouts.size()) * 3, trials * 4);
+    for (int r = 0; r < total_runs && (r == 0 || !expired(end)); ++r)
+        evaluate(r % layouts.size(), r, nullptr);
+
+    // Greedy restarts can miss the same remote chains in every layout.
+    if (!expired(end)) {
+        std::map<std::string, int> locations;
+        for (const auto &spot : g.spots)
+            if (!best_sim.day_types.count(spot.chain))
+                ++locations[spot.chain];
+        std::vector<std::tuple<bool, int, std::string>> missing;
+        for (const auto &[chain, count] : locations)
+            missing.emplace_back(g.global_types.count(chain) != 0, count, chain);
+        std::sort(missing.begin(), missing.end());
+        for (size_t k = 0; k < missing.size() && !expired(end); ++k) {
+            const auto &chain = std::get<2>(missing[k]);
+            if (!best_sim.day_types.count(chain))
+                evaluate(best_layout, total_runs + int(k), &chain);
         }
     }
     return Json::Object{

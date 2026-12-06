@@ -22,14 +22,13 @@ struct Result {
         return {fresh, int(day_types.size()), servings, fuel};
     }
 
-    double strategic_score(const Game &g) const {
+    std::tuple<int, int, double> strategic_score(const Game &g) const {
         int fresh = 0;
         for (const auto &t : global_types)
             if (!g.global_types.count(t))
                 ++fresh;
         if (g.day == g.days)
-            return fresh * 1e9 + double(day_types.size()) * 1e6 +
-                   double(servings) * 1e3;
+            return {fresh, int(day_types.size()), servings};
 
         int safe_reserve =
             std::min(g.capacity, std::max(60, int(g.steps * 0.75)));
@@ -64,9 +63,9 @@ struct Result {
         double traffic_pen =
             double(road_steps) * 18.0 + double(road_hot_cells) * 180.0;
 
-        return fresh * 1e9 + double(day_types.size()) * 32000.0 +
-               double(servings) * 220.0 + fuel_val - road_pen - spread_pen -
-               traffic_pen;
+        return {fresh, 0, double(day_types.size()) * 32000.0 +
+                              double(servings) * 220.0 + fuel_val - road_pen -
+                              spread_pen - traffic_pen};
     }
 };
 inline Result simulate(const Game &g, const Grid &grid,
