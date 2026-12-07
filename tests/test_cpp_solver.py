@@ -217,6 +217,44 @@ class NativeSolverTests(unittest.TestCase):
         self.assertGreaterEqual(metrics['selected_forecast'], metrics['baseline_forecast'])
         self.assertEqual(metrics['accepted'] + metrics['rejected'], metrics['iterations'])
 
+    def test_traffic_counts_jammed_departure_and_tanker_wait_for_each_agent(self):
+        game = deepcopy(self.game)
+        terrain = ['plain'] * 64
+        terrain[1] = 'road'
+        game.update(day=2, days=2, steps=7, terrain=terrain, spots=[],
+                    fuel_capacity=6, road_conditions={'1': 'jam'},
+                    traffic_thresholds={'teams': 1, 'busy': 1, 'jam': 2},
+                    road_history=[{'1': 2}], agents=[
+                        {'id': 'p', 'position': 1, 'fuel': 4, 'role': 'patrol'},
+                        {'id': 't', 'position': 1, 'fuel': -1, 'role': 'refuel'},
+                    ])
+        report = request_native({'operation': 'simulate_official', 'game': game,
+                                 'official_actions': [[2, -3], [-7]], 'traffic_details': True})
+        self.assertEqual(report['road_stay_by_agent'], {'p': {'1': 4}, 't': {'1': 7}})
+        self.assertEqual(report['road_stay'], {'1': 11})
+        self.assertEqual(report['end_agents'][0]['fuel'], 4)
+        self.assertEqual(report['refuels'], [[1, 'p', 't', 1]])
+
+    def test_targeted_traffic_recovery_replays_its_final_matrix(self):
+        game = deepcopy(self.game)
+        game.update(day=1, days=1, steps=8, terrain=['plain'] * 64, fuel_capacity=8,
+                    road_conditions={}, spots=[
+                        {'cell': cell, 'chain': str(cell), 'stock': 1}
+                        for cell in (1, 2, 9, 10)
+                    ], agents=[
+                        {'id': 'a', 'position': 0, 'fuel': 8, 'role': 'patrol'},
+                        {'id': 'b', 'position': 8, 'fuel': 8, 'role': 'patrol'},
+                    ])
+        request = {'operation': 'traffic_refine', 'game': game, 'official_actions': [[-8], [-8]],
+                   'trials': 2, 'seed': 42, 'seconds': .2, 'traffic': {'profile': 'recovery'}}
+        result = request_native(request)
+        official = simulate_official(game, result['official_actions'])
+        self.assertGreaterEqual(result['report']['score']['day_types'], 3)
+        self.assertEqual(official['score'], result['report']['score'])
+        self.assertEqual(official['end_agents'], result['report']['end_agents'])
+        timed = request_native({**request, 'seconds': .0001})
+        self.assertEqual(timed['official_actions'], request['official_actions'])
+
     def test_planner_refuels_empty_small_tank_for_next_day(self):
         game = deepcopy(self.game)
         game.update(terrain=['plain'] * 64, spots=[], steps=6, fuel_capacity=3,

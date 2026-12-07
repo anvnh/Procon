@@ -1,5 +1,5 @@
 #pragma once
-#include "alns.hpp"
+#include "traffic.hpp"
 
 namespace hexudon {
 // Evaluate short forecasts locally; the server only receives the chosen types.
@@ -117,13 +117,14 @@ inline Json select_roles(const Game &g, int trials, int seed, double seconds) {
 }
 
 inline Json rollout(Game projection, int trials, int seed, double seconds,
-                    LookaheadOptions options, const AlnsOptions &alns) {
+                    LookaheadOptions options, const AlnsOptions &alns,
+                    const TrafficOptions &traffic = {}) {
     const auto initial_types = projection.global_types;
     Json::Array reports;
     int daily_types = 0, servings = 0;
     for (int day = projection.day; day <= projection.days; ++day) {
-        auto response = solve_day(projection, trials,
-            int((unsigned(seed) + unsigned(day - 1)) & 0x7fffffffU), seconds, options, alns);
+        auto response = traffic_solve_day(projection, trials,
+            int((unsigned(seed) + unsigned(day - 1)) & 0x7fffffffU), seconds, options, alns, traffic);
         auto actions = parse_actions(projection, response.at("actions"));
         Grid grid(projection);
         auto result = simulate(projection, grid, actions);

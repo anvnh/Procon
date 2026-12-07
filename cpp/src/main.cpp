@@ -85,7 +85,7 @@ int main() {
         if (operation == "validate") {
             std::cout << Json(Json::Object{{"valid", true}}).dump() << '\n';
         } else if (operation == "plan" || operation == "roles" ||
-                   operation == "rollout" || operation == "refine") {
+                   operation == "rollout" || operation == "refine" || operation == "traffic_refine") {
             int trials, seed;
             double seconds;
             search_budget(request, trials, seed, seconds);
@@ -104,24 +104,27 @@ int main() {
                     throw std::runtime_error("Unknown lookahead terminal heuristic");
             }
             const auto alns = alns_options(request);
+            const auto traffic = traffic_options(request);
             Json response;
-            if (operation == "refine") {
+            if (operation == "refine" || operation == "traffic_refine") {
                 const auto start = Clock::now();
                 const auto end = start + std::chrono::duration_cast<Clock::duration>(
                     std::chrono::duration<double>(seconds));
                 Grid grid(game);
                 auto actions = parse_official_actions(game, grid, request.at("official_actions"));
                 DayPlan warm{actions, simulate(game, grid, actions)};
-                response = refine_day(game, serialize_plan(game, grid, warm, 0, start),
-                                      trials, seed, start, end, lookahead, alns);
+                auto initial = serialize_plan(game, grid, warm, 0, start);
+                response = operation == "traffic_refine" ?
+                    traffic_refine(game, std::move(initial), trials, seed, end, lookahead, alns, traffic) :
+                    refine_day(game, std::move(initial), trials, seed, start, end, lookahead, alns);
             } else {
                 response = operation == "roles"
                                 ? (has_unknown_roles(request.at("game"))
                                        ? select_roles(game, trials, seed, seconds)
                                        : fixed_roles(request.at("game")))
                             : operation == "rollout"
-                                ? rollout(game, trials, seed, seconds, lookahead, alns)
-                                : solve_day(game, trials, seed, seconds, lookahead, alns);
+                                ? rollout(game, trials, seed, seconds, lookahead, alns, traffic)
+                                : traffic_solve_day(game, trials, seed, seconds, lookahead, alns, traffic);
             }
             std::cout << response.dump() << '\n';
         } else if (operation == "simulate") {
@@ -135,6 +138,16 @@ int main() {
             auto actions =
                 parse_official_actions(game, grid, request.at("official_actions"));
             auto result = report(game, simulate(game, grid, actions), 0, 0).object();
+            if (request.contains("traffic_details") && std::get<bool>(request.at("traffic_details").value)) {
+                Json::Object by_agent;
+                for (size_t i = 0; i < actions.size(); ++i) {
+                    Json::Object cells;
+                    for (auto [cell, steps] : route_occupancy(game, grid, i, actions[i]))
+                        cells[std::to_string(cell)] = steps;
+                    by_agent[game.agents[i].id] = std::move(cells);
+                }
+                result["road_stay_by_agent"] = std::move(by_agent);
+            }
             result["actions"] = serialize_actions(game, actions);
             result["official_actions"] =
                 serialize_official_actions(game, grid, actions);

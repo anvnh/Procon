@@ -7,7 +7,7 @@ namespace hexudon {
 
 // Each tree is valid for the current day's traffic. Use path metrics for
 // insertion bounds and only reconstruct cell paths for routes we try to drive.
-enum class PathMode { fastest, economical, quiet };
+enum class PathMode { fastest, economical, quiet, balanced };
 
 struct PathLabel {
     int weight = INF, time = INF, fuel = INF, road = 0, parent = -1;
@@ -15,18 +15,29 @@ struct PathLabel {
 
 class PathCache {
     const Grid &grid;
-    std::array<std::vector<std::vector<PathLabel>>, 3> trees;
+    const std::vector<int> *road_cost;
+    std::array<std::vector<std::vector<PathLabel>>, 4> trees;
 
 public:
-    explicit PathCache(const Grid &grid) : grid(grid) {
+    long long queries = 0, hits = 0;
+    double build_seconds = 0;
+
+    explicit PathCache(const Grid &grid, const std::vector<int> *road_cost = nullptr)
+        : grid(grid), road_cost(road_cost) {
         for (auto &rows : trees)
             rows.resize(grid.neighbors.size());
     }
 
     const std::vector<PathLabel> &tree(int source, PathMode mode) {
+        if (road_cost)
+            ++queries;
         auto &labels = trees[int(mode)][source];
-        if (!labels.empty())
+        if (!labels.empty()) {
+            if (road_cost)
+                ++hits;
             return labels;
+        }
+        const auto start = road_cost ? Clock::now() : Deadline{};
 
         labels.resize(grid.neighbors.size());
         labels[source] = {0, 0, 0, 0, -1};
@@ -44,7 +55,9 @@ public:
             int gas = grid.fuels[cell];
             int cost = mode == PathMode::economical ? gas : moves;
             if (mode == PathMode::quiet)
-                cost = 4 * moves + (road ? 3 + moves : 0);
+                cost = 4 * moves + (road_cost ? (*road_cost)[cell] : road ? 3 + moves : 0);
+            else if (mode == PathMode::balanced)
+                cost = 3 * moves + 2 * gas;
             PathLabel next{weight + cost, time + moves, fuel + gas,
                            current.road + (road ? moves : 0), cell};
             for (int neighbor : grid.neighbors[cell]) {
@@ -56,6 +69,8 @@ public:
                 }
             }
         }
+        if (road_cost)
+            build_seconds += std::chrono::duration<double>(Clock::now() - start).count();
         return labels;
     }
 

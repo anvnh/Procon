@@ -566,9 +566,10 @@ class AlnsSearch {
 
 public:
     AlnsSearch(const Game &g, const Grid &grid, const CoverageModel &model,
-               const AlnsOptions &options, Deadline end, unsigned seed)
+               const AlnsOptions &options, Deadline end, unsigned seed,
+               const std::vector<int> *road_cost = nullptr)
         : game(g), grid(grid), model(model), options(options), deadline(end),
-          paths(grid), random(seed) {
+          paths(grid, road_cost), random(seed) {
         for (size_t i = 0; i < game.agents.size(); ++i)
             if (game.agents[i].patrol)
                 patrol_ids.push_back(i);

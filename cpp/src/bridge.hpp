@@ -240,4 +240,59 @@ inline AlnsOptions alns_options(const Json &request) {
     }
     return options;
 }
+
+inline TrafficOptions traffic_options(const Json &request) {
+    TrafficOptions options;
+    if (!request.contains("traffic"))
+        return options;
+    const auto &settings = request.at("traffic");
+    if (settings.contains("profile")) {
+        const auto profile = settings.at("profile").str();
+        if (profile == "recovery") {
+            options.enabled = true;
+            options.model = CongestionModel::none;
+            options.alns = options.reroute = options.long_forecast = false;
+        } else if (profile == "traffic") {
+            options.enabled = true;
+        } else if (profile != "stage2") {
+            throw std::runtime_error("Unknown traffic search profile");
+        }
+    }
+    auto toggle = [&](const char *key, bool &value) {
+        if (settings.contains(key))
+            value = std::get<bool>(settings.at(key).value);
+    };
+    toggle("enabled", options.enabled);
+    toggle("recovery", options.recovery);
+    toggle("reroute", options.reroute);
+    toggle("alns", options.alns);
+    toggle("long_forecast", options.long_forecast);
+    toggle("preposition", options.preposition);
+    toggle("rebuild", options.rebuild);
+    toggle("joint_rebuild", options.joint_rebuild);
+    toggle("refine_successor", options.refine_successor);
+    toggle("focused_restarts", options.focused_restarts);
+    toggle("require_daily_gain", options.require_daily_gain);
+    if (settings.contains("front"))
+        options.front = settings.at("front").integer();
+    if (settings.contains("coefficient"))
+        options.coefficient = settings.at("coefficient").integer();
+    if (settings.contains("beam"))
+        options.beam = settings.at("beam").integer();
+    if (options.front < 2 || options.front > 8 || options.coefficient < 0 ||
+        options.coefficient > 12 || options.beam < 1 || options.beam > 16)
+        throw std::runtime_error("Invalid traffic search configuration");
+    if (settings.contains("model")) {
+        const auto name = settings.at("model").str();
+        if (name == "none")
+            options.model = CongestionModel::none;
+        else if (name == "linear")
+            options.model = CongestionModel::linear;
+        else if (name == "threshold")
+            options.model = CongestionModel::threshold;
+        else if (name != "corridor")
+            throw std::runtime_error("Unknown congestion model");
+    }
+    return options;
+}
 } // namespace hexudon
