@@ -49,6 +49,7 @@ class Match:
     roles: str | list = 'fixed'
     visibility: str = 'own'
     reverse_invocation: bool = False
+    prediction_history: bool = False
 
 
 @dataclass(frozen=True)
@@ -304,20 +305,48 @@ def invoke(game, planner, specification, endpoint, name, window=None, timeout_li
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         termination, counts = terminate({}), search_counts({})
         telemetry_error = f'Invalid planner telemetry: {error}'
+    if 'benchmark_forecast' in settings:
+        submission['forecast_policy'] = 'reported'
+        prediction = report.get('traffic_prediction')
+        if submission['status'] == 'submitted' and isinstance(prediction, dict):
+            submission['forecast'] = {**prediction, 'actions_sha256': signature(submission['official_actions'])}
+    elif submission['status'] == 'submitted':
+        submission['forecast_policy'] = 'archived_baseline_compatible'
     timing = {'process_status': submission['status'], 'failure': failure, 'subprocess_wall_seconds': elapsed,
               'effective_search_seconds': settings['seconds'], 'offline_reference_window_seconds': window,
               'subprocess_timeout_seconds': timeout, 'effective_seed': MASTER_SEED + game['day'] - 1,
               'native_seconds': report.get('optimizer_seconds'), 'termination': termination,
               'search_counts': counts, 'telemetry_error': telemetry_error}
+    if report.get('robust_search') is not None:
+        timing['robust_search'] = report['robust_search']
     return submission, report, timing
+
+
+def observations_with_history(state, previous):
+    """Append only yesterday's local observations, before any current submissions."""
+    current = {row['team_id']: row['game'] for row in state['observations']}
+    result = {}
+    for team, game in current.items():
+        past = previous.get(team)
+        enriched = dict(game)
+        if past and past['day'] == game['day'] - 1:
+            enriched['road_observation_history'] = {'day': past['day'], 'conditions': past['road_conditions']}
+            if 'others' in past:
+                enriched['opponent_history'] = {'day': past['day'], 'others': past['others']}
+        result[team] = enriched
+    return current, result
 
 
 def collect_plans(state, order, planners, specification, endpoint, name, window, timeout_limit):
     games = {row['team_id']: row['game'] for row in state['observations']}
     submissions, reports, timings = {}, {}, {}
     for team in order:
+        game = games[team]
+        experiment = planners[team].request.get('benchmark_forecast')
+        if experiment and experiment['predictor'] != 'P':
+            game = {key: value for key, value in game.items() if key not in ('others', 'opponent_history')}
         submitted, reports[team], timings[team] = invoke(
-            games[team], planners[team], specification, endpoint, name, window, timeout_limit)
+            game, planners[team], specification, endpoint, name, window, timeout_limit)
         submissions[str(team)] = submitted
     return submissions, reports, timings
 
@@ -382,18 +411,42 @@ def run_match(case, planners, solver, arena, specification, timeout_limit=None, 
     team_policies = {team: planners[case.policies[team - 1]] for team in order}
     cells = [cell for cell, terrain in enumerate(game['terrain']) if terrain == 'road']
     days, traffic_days, aggregate_history = [], [], []
+    previous_observations = {}
     with ArenaProcess(arena) as evaluator:
         state = evaluator.send({'operation': 'start', 'game': game, 'teams': seats, 'visibility': case.visibility,
                                 'probe_successors': probe_successors})
         while state is not None:
             day = state['day']
-            submissions, reports, timings = collect_plans(state, order, team_policies, specification,
+            planning = state
+            if case.prediction_history:
+                previous_observations, games = observations_with_history(state, previous_observations)
+                planning = {**state, 'observations': [{'team_id': team, 'game': game} for team, game in games.items()]}
+            submissions, reports, timings = collect_plans(planning, order, team_policies, specification,
                                                           endpoint, case.name, windows[day - 1], timeout_limit)
             resolved = evaluator.send({'operation': 'resolve', 'day': day, 'submissions': submissions})
             aggregate_history = audit_day(state, resolved, cells, aggregate_history,
                                           {'players': count, 'busyThreshold': game['traffic_thresholds']['busy'],
                                            'jammedThreshold': game['traffic_thresholds']['jam']})
             rows = [team_day(row, reports[row['team_id']], timings[row['team_id']]) for row in resolved['teams']]
+            forecasts = {row['team_id']: row for row in resolved['traffic']['teams']}
+            for row in rows:
+                traffic_row = forecasts[row['team_id']]
+                forecast = traffic_row.get('planner_forecast')
+                row['traffic_prediction_source'] = traffic_row.get('forecast_source', 'archived_baseline_compatible')
+                if forecast is not None:
+                    if forecast['actions_sha256'] != row['actions_sha256']:
+                        raise ValueError(f"The forecast does not identify the accepted day {day} action matrix")
+                    row['traffic_prediction'] = {
+                        key: value for key, value in forecast.items() if key not in (
+                            'roads', 'carry', 'fresh', 'own_current', 'carry_bounds', 'fresh_bounds', 'scenarios')}
+                if case.prediction_history:
+                    row['terminal_resources'] = {
+                        'patrol_fuel': [agent['fuel'] for agent in row['end_agents'] if agent['role'] == 'patrol'],
+                        'refuel_cars_displaced': sum(
+                            before['position'] != after['position']
+                            for before, after in zip(row['start_agents'], row['end_agents'], strict=True)
+                            if after['role'] == 'refuel'),
+                    }
             if days:
                 for previous, current in zip(days[-1]['teams'], rows, strict=True):
                     previous['realized_successor_score'] = score_tuple(current)
@@ -422,7 +475,7 @@ def run_match(case, planners, solver, arena, specification, timeout_limit=None, 
         matches = [a == b for a, b in zip(actual, archive['official_actions'], strict=True)]
         result['practice_baseline'] = {'expected_score': archive['score'], 'score_matches': standings[0]['score'] == archive['score'],
                                        'identical_archived_action_days': sum(matches), 'action_matches_by_day': matches}
-        result['valid'] &= result['practice_baseline']['score_matches']
+        result['valid'] &= result['practice_baseline']['score_matches'] and all(matches)
     return result, traffic
 
 

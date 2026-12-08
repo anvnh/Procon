@@ -85,6 +85,16 @@ int main() {
         auto game = parse_game(request.at("game"), operation == "roles");
         if (operation == "validate") {
             std::cout << Json(Json::Object{{"valid", true}}).dump() << '\n';
+        } else if (operation == "traffic_forecast_probe" || operation == "traffic_finalist_probe") {
+            const auto start = Clock::now();
+            int trials, seed;
+            double seconds;
+            search_budget(request, trials, seed, seconds);
+            const auto end = start + std::chrono::duration_cast<Clock::duration>(
+                std::chrono::duration<double>(seconds));
+            const auto response = operation == "traffic_forecast_probe" ? traffic_forecast_probe(request, game, end) :
+                traffic_finalist_probe(request, game, trials, seed, end, benchmark_forecast_options(request));
+            std::cout << response.dump() << '\n';
         } else if (operation == "plan" || operation == "roles" ||
                    operation == "rollout" || operation == "refine" ||
                    operation == "traffic_refine" || operation == "alns_probe") {
@@ -107,6 +117,7 @@ int main() {
             }
             const auto alns = alns_options(request);
             const auto traffic = traffic_options(request);
+            const auto predictor = benchmark_forecast_options(request);
             Json response;
             if (operation == "alns_probe") {
                 response = alns_probe(request, game, trials, seed, seconds, lookahead, alns);
@@ -114,21 +125,28 @@ int main() {
                 const auto start = Clock::now();
                 const auto end = start + std::chrono::duration_cast<Clock::duration>(
                     std::chrono::duration<double>(seconds));
+                const auto search_end = traffic_search_deadline(start, end, predictor);
+                configure_prediction(game, predictor.predictor, search_end);
+                ForecastFinalists pool;
+                auto *finalists = predictor.robust && game.prediction ? &pool : nullptr;
                 Grid grid(game);
                 auto actions = parse_official_actions(game, grid, request.at("official_actions"));
                 DayPlan warm{actions, simulate(game, grid, actions)};
                 auto initial = serialize_plan(game, grid, warm, 0, start);
                 response = operation == "traffic_refine" ?
-                    traffic_refine(game, std::move(initial), trials, seed, end, lookahead, alns, traffic) :
-                    refine_day(game, std::move(initial), trials, seed, start, end, lookahead, alns);
+                    traffic_refine(game, std::move(initial), trials, seed, search_end, lookahead, alns, traffic, finalists) :
+                    refine_day(game, std::move(initial), trials, seed, start, search_end, lookahead, alns, finalists);
+                finalize_traffic_experiment(game, response, trials, seed, start, search_end, end,
+                                            lookahead, predictor, pool);
             } else {
                 response = operation == "roles"
                                 ? (has_unknown_roles(request.at("game"))
-                                       ? select_roles(game, trials, seed, seconds)
+                                       ? select_roles(game, trials, seed, seconds, predictor.predictor)
                                        : fixed_roles(request.at("game")))
                             : operation == "rollout"
-                                ? rollout(game, trials, seed, seconds, lookahead, alns, traffic)
-                                : traffic_solve_day(game, trials, seed, seconds, lookahead, alns, traffic);
+                                ? rollout(game, trials, seed, seconds, lookahead, alns, traffic, predictor)
+                                : traffic_solve_day(game, trials, seed, seconds, lookahead, alns,
+                                                    traffic, predictor);
             }
             std::cout << response.dump() << '\n';
         } else if (operation == "simulate") {

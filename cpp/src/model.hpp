@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <memory>
 #include <set>
 
 namespace hexudon {
@@ -24,6 +25,21 @@ struct Command {
     int value;
 }; // destination or wait duration
 using Actions = std::vector<std::vector<Command>>; // original agent order
+struct OpponentAgent {
+    int slot, position;
+    bool patrol;
+};
+struct OpponentObservation {
+    using Rosters = std::map<int, std::vector<OpponentAgent>>;
+    std::shared_ptr<const Rosters> roster;
+    std::string status = "missing";
+
+    const Rosters &teams() const {
+        static const Rosters empty;
+        return roster ? *roster : empty;
+    }
+};
+struct TrafficPrediction;
 struct Game {
     int width, height, capacity, steps, day, days;
     std::vector<std::string> terrain;
@@ -34,9 +50,104 @@ struct Game {
     int teams = 1, busy_threshold = -1, jam_threshold = -1;
     // Own-team road occupancy, newest day first. An empty entry is unknown.
     std::array<std::vector<int>, 2> road_history;
+    OpponentObservation opponents, previous_opponents;
+    std::map<int, std::string> previous_roads;
+    std::shared_ptr<const TrafficPrediction> prediction;
+    // Scenario-only corrections to predicted (not observed) prior opponent stay.
+    std::map<int, long long> scenario_previous_fresh;
     std::set<std::string> global_types, day_types;
     std::vector<int> spot_at;
 };
+
+inline const Json &optional_field(const Json &json, const char *key) {
+    static const Json missing;
+    const auto *object = std::get_if<Json::Object>(&json.value);
+    if (!object)
+        return missing;
+    auto found = object->find(key);
+    return found == object->end() ? missing : found->second;
+}
+
+inline int optional_integer(const Json &value, int fallback = -1) {
+    const auto *number = std::get_if<double>(&value.value);
+    if (!number || !std::isfinite(*number) || *number < 0 ||
+        *number > 2147483647.0 || *number != std::floor(*number))
+        return fallback;
+    return int(*number);
+}
+
+inline OpponentObservation parse_opponents(const Json &json, const Game &game, bool present) {
+    OpponentObservation observation;
+    if (!present)
+        return observation;
+    const auto *rows = std::get_if<Json::Array>(&json.value);
+    if (!rows || rows->size() >= size_t(game.teams)) {
+        observation.status = "invalid_roster";
+        return observation;
+    }
+    if (rows->empty()) {
+        observation.status = "empty";
+        return observation;
+    }
+    constexpr size_t roster_limit = 256;
+    const size_t count = std::min(rows->size(), roster_limit);
+    bool malformed = false, complete = count == size_t(game.teams - 1);
+    auto parsed = std::make_shared<OpponentObservation::Rosters>();
+    std::set<int> seen;
+    for (size_t row_index = 0; row_index < count; ++row_index) {
+        const auto &row = (*rows)[row_index];
+        const int id = optional_integer(optional_field(row, "id"));
+        const auto *agents = std::get_if<Json::Array>(&optional_field(row, "agents").value);
+        if (id < 0 || !agents || agents->size() > game.agents.size() || !seen.insert(id).second) {
+            malformed = true;
+            continue;
+        }
+        std::vector<OpponentAgent> accepted;
+        for (size_t i = 0; i < agents->size(); ++i) {
+            const auto &item = (*agents)[i];
+            int cell = optional_integer(optional_field(item, "pos"));
+            const int kind = optional_integer(optional_field(item, "kind"));
+            if (cell < 0 || cell >= int(game.terrain.size()) || game.terrain[cell] == "pond" ||
+                (kind != 0 && kind != 1)) {
+                malformed = true;
+                continue;
+            }
+            accepted.push_back({int(i), cell, kind == 0});
+        }
+        complete &= accepted.size() == game.agents.size();
+        if (!accepted.empty())
+            parsed->emplace(id, std::move(accepted));
+    }
+    observation.roster = std::move(parsed);
+    observation.status = malformed ? "invalid_entries" : complete ? "full" : "partial";
+    return observation;
+}
+
+inline void parse_observation_history(const Json &json, Game &game) {
+    const auto &past_opponents = optional_field(json, "opponent_history");
+    if (game.day > 1 && optional_integer(optional_field(past_opponents, "day")) == game.day - 1)
+        game.previous_opponents = parse_opponents(optional_field(past_opponents, "others"), game, true);
+    else if (json.contains("opponent_history"))
+        game.previous_opponents.status = "invalid_history_day";
+
+    const auto &past_roads = optional_field(json, "road_observation_history");
+    if (game.day <= 2 || optional_integer(optional_field(past_roads, "day")) != game.day - 1)
+        return; // Day 1 smoothness describes no occupancy window.
+    const auto *roads = std::get_if<Json::Object>(&optional_field(past_roads, "conditions").value);
+    if (!roads || roads->size() > game.terrain.size())
+        return;
+    for (size_t cell = 0; cell < game.terrain.size(); ++cell) {
+        if (game.terrain[cell] != "road")
+            continue;
+        const auto found = roads->find(std::to_string(cell));
+        if (found == roads->end())
+            continue;
+        const auto *name = std::get_if<std::string>(&found->second.value);
+        if (name && (*name == "smooth" || *name == "congested" || *name == "jam"))
+            game.previous_roads.emplace(int(cell), *name);
+    }
+}
+
 inline Game parse_game(const Json &j, bool selecting_roles = false) {
     Game g;
     g.width = j.at("width").integer();
@@ -136,6 +247,8 @@ inline Game parse_game(const Json &j, bool selecting_roles = false) {
         g.global_types.insert(x.str());
     for (const auto &x : (j.contains("collected_day_types") ? j.at("collected_day_types") : empty_array).array())
         g.day_types.insert(x.str());
+    g.opponents = parse_opponents(optional_field(j, "others"), g, j.contains("others"));
+    parse_observation_history(j, g);
     return g;
 }
 inline int hex_distance(int w, int a, int b) {

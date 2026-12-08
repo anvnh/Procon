@@ -9,6 +9,7 @@ from benchmarks.traffic_diagnostics import trace
 
 
 CONDITIONS = ('smooth', 'congested', 'jam')
+DURATION = (1, 2, 4)
 
 
 def audit_day(state, resolved, road_cells, history, config):
@@ -68,6 +69,12 @@ def audit_day(state, resolved, road_cells, history, config):
         volume = own[team_row['team_id']]
         check(list(map(int, team_row['own_occupancy'])), counts(volume), 'own occupancy column')
         check(list(map(int, team_row['opponent_occupancy'])), counts(aggregate - volume), 'opponent occupancy column')
+        forecast = team_row.get('planner_forecast')
+        if forecast is not None:
+            check(forecast['own_current'], dict(zip(cells, counts(volume), strict=True)), 'forecast own occupancy')
+            expected = road_conditions(cells, [forecast['carry'], forecast['fresh'], volume], config)
+            check(forecast['roads'], expected, 'prediction columns')
+            check(team_row['predicted_next_condition'], codes(expected), 'reported traffic codes')
     following = [aggregate, *history[:1]]
     next_state = resolved['next']
     check(traffic['actual_next_condition'], codes(road_conditions(cells, following, config)) if next_state else None,
@@ -89,6 +96,12 @@ def planner_forecast(report, checked):
     """Translate a completed two-day forecast for the submitted action matrix."""
     if not report:
         return None
+    robust = report.get('robust_search', {})
+    if robust.get('changed_plan') and robust.get('selected_expected', {}).get('completed_depth') == 2:
+        forecast = robust['selected_expected']
+        objective = forecast['forecast_objective']
+        return {'source': 'robust_expected', 'score': [objective[0], forecast['forecast_daily_types'][1],
+                                                       objective[2] - checked['score']['servings']]}
     for source in ('traffic_search', 'lookahead'):
         forecast = report.get(source, {})
         if forecast.get('completed_depth') == 2:
@@ -112,7 +125,7 @@ def summarize_forecasts(traffic, days):
     cells = traffic['road_cells']
     confusion = [[0] * 3 for _ in range(3)]
     frequent, departure_weighted, missing_routes, important = Counter(), Counter(), Counter(), []
-    exposure, controls, native, greedy_comparison = Counter(), Counter(), Counter(), Counter()
+    exposure, controls, native, greedy_comparison, sources = (Counter() for _ in range(5))
     for index, (road_day, day) in enumerate(zip(traffic['days'], days, strict=True)):
         for team in day['teams']:
             exposure.update(dict(zip(CONDITIONS, team['motion']['road_stay_by_condition'], strict=True)))
@@ -134,8 +147,11 @@ def summarize_forecasts(traffic, days):
             own_departures = next_row['motion']['road_departures']
             relevant = {cell for path in next_row['opening_bounds'].values()
                         for cell in path['shortest_opening_road_cells']}
-            for cell, true, guess, volume in zip(cells, actual, row['predicted_next_condition'],
-                                                  road_day['resolved_occupancy'], strict=True):
+            prediction = row['predicted_next_condition']
+            sources[row.get('forecast_source', 'archived_baseline_compatible')] += 1
+            samples = () if prediction is None else zip(
+                cells, actual, prediction, road_day['resolved_occupancy'], strict=True)
+            for cell, true, guess, volume in samples:
                 confusion[true][guess] += 1
                 d = own_departures.get(str(cell), 0)
                 if departures[str(cell)] >= 2:
@@ -174,6 +190,7 @@ def summarize_forecasts(traffic, days):
     return {'overall': forecast_totals(confusion), 'frequently_traversed_roads': finish_rate(frequent),
             'own_departure_weighted': finish_rate(departure_weighted), 'missing_brand_opening_routes': finish_rate(missing_routes),
             'important_false_smooth': important[:12], 'realized_exposure': dict(exposure),
+            'forecast_sources_by_team_day': dict(sources),
             'controlled_successor_comparison': dict(controls), 'planner_successor_comparison': dict(native),
             'realized_successor_vs_same_state_greedy': dict(greedy_comparison)}
 
@@ -181,11 +198,74 @@ def summarize_forecasts(traffic, days):
 def forecast_totals(confusion):
     samples = sum(map(sum, confusion))
     correct = sum(confusion[i][i] for i in range(3))
+    class_metrics = {}
+    for index, name in enumerate(CONDITIONS[1:], 1):
+        support = sum(confusion[index])
+        predicted = sum(row[index] for row in confusion)
+        true_positive = confusion[index][index]
+        class_metrics.update({
+            f'{name}_support': support, f'{name}_predicted': predicted,
+            f'{name}_recall': true_positive / support if support else None,
+            f'{name}_precision': true_positive / predicted if predicted else None,
+            f'{name}_f1': 2 * true_positive / (support + predicted) if support + predicted else None,
+        })
     return {**finish_rate(Counter(samples=samples, correct=correct)),
             'confusion_actual_rows_predicted_columns': confusion,
             'smooth_to_congested': confusion[1][0], 'smooth_to_jammed': confusion[2][0],
             'congested_to_jammed': confusion[2][1], 'false_jam_predictions': confusion[0][2] + confusion[1][2],
-            'jam_recall': confusion[2][2] / sum(confusion[2]) if sum(confusion[2]) else None}
+            **class_metrics}
+
+
+class ForecastMetrics:
+    """Score forecasts after resolution. All category matrices use actual rows."""
+
+    def __init__(self):
+        self.confusion = [[0] * 3 for _ in CONDITIONS]
+        self.frequent, self.departure, self.opening = Counter(), Counter(), Counter()
+        self.duration, self.volume = Counter(), defaultdict(Counter)
+
+    def record(self, actual, predicted, departures, frequent, opening, volumes=None):
+        self.confusion[actual][predicted] += 1
+        if frequent:
+            add_rate(self.frequent, actual == predicted)
+        if opening:
+            add_rate(self.opening, actual == predicted)
+        if departures:
+            add_rate(self.departure, actual == predicted, departures)
+            predicted_time = DURATION[predicted] * departures
+            actual_time = DURATION[actual] * departures
+            self.duration.update({'predicted_steps': predicted_time, 'actual_steps': actual_time,
+                                  'underestimated_steps': max(0, actual_time - predicted_time),
+                                  'overestimated_steps': max(0, predicted_time - actual_time)})
+        for label, (truth, estimate) in (volumes or {}).items():
+            error = estimate - truth
+            counter = self.volume[label]
+            counter['samples'] += 1
+            counter['signed_error'] += error
+            counter['absolute_error'] += abs(error)
+            if truth:
+                counter['nonzero_truth_samples'] += 1
+                counter['nonzero_truth_absolute_error'] += abs(error)
+
+    def report(self):
+        result = forecast_totals(self.confusion)
+        result.update({
+            'frequently_traversed_roads': finish_rate(self.frequent),
+            'own_departure_weighted': finish_rate(self.departure),
+            'missing_brand_opening_routes': finish_rate(self.opening),
+            'own_departure_duration': {
+                **dict.fromkeys(('predicted_steps', 'actual_steps', 'underestimated_steps', 'overestimated_steps'), 0),
+                **self.duration, 'departures': self.departure['samples'],
+            },
+            'occupancy_error': {
+                label: {**counter, 'mean_absolute_error': counter['absolute_error'] / counter['samples'],
+                        'nonzero_truth_mean_absolute_error': (
+                            counter['nonzero_truth_absolute_error'] / counter['nonzero_truth_samples']
+                            if counter['nonzero_truth_samples'] else None)}
+                for label, counter in self.volume.items()
+            },
+        })
+        return result
 
 
 def runtime_summary(rows):
@@ -205,7 +285,8 @@ def runtime_summary(rows):
 
 
 def competition_statistics(matches):
-    policies = defaultdict(lambda: {'ranks': Counter(), 'head_to_head': defaultdict(Counter), 'top': Counter()})
+    policies = defaultdict(lambda: {'ranks': Counter(), 'head_to_head': defaultdict(Counter), 'top': Counter(),
+                                    'eligible_top': Counter(), 'eligible_entries': Counter()})
     for match in matches:
         standings = match['rankings']
         if len(standings) < 2:
@@ -215,6 +296,8 @@ def competition_statistics(matches):
             policy = policies[entry['policy']]
             policy['ranks'][rank] += 1
             policy['top'].update(k for k in (1, 3, 5) if rank <= k)
+            policy['eligible_entries'].update(k for k in (1, 3, 5) if len(standings) > k)
+            policy['eligible_top'].update(k for k in (1, 3, 5) if len(standings) > k and rank <= k)
         for a, b in combinations(standings, 2):
             left = 'wins' if a['rank'] < b['rank'] else 'losses' if a['rank'] > b['rank'] else 'ties'
             right = {'wins': 'losses', 'losses': 'wins', 'ties': 'ties'}[left]
@@ -223,6 +306,9 @@ def competition_statistics(matches):
     return {name: {'team_entries': sum(stats['ranks'].values()), 'rank_distribution': stats['ranks'],
                    'first_place_frequency': stats['top'][1] / sum(stats['ranks'].values()),
                    'top_k_frequency': {k: stats['top'][k] / sum(stats['ranks'].values()) for k in (1, 3, 5)},
+                   'top_k_frequency_when_meaningful': {
+                       k: stats['eligible_top'][k] / stats['eligible_entries'][k] if stats['eligible_entries'][k] else None
+                       for k in (1, 3, 5)},
                    'pairwise': {opponent: {outcome: counts[outcome] for outcome in ('wins', 'losses', 'ties')}
                                 for opponent, counts in stats['head_to_head'].items()}}
             for name, stats in policies.items()}

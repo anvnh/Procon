@@ -1,5 +1,6 @@
 #pragma once
 #include "planner.hpp"
+#include "traffic_prediction.hpp"
 
 namespace hexudon {
 enum class TerminalHeuristic { none, reserve, coverage };
@@ -124,20 +125,22 @@ inline Objective cumulative_objective(const Result &last, const Forecast *prefix
 inline Forecast extend_forecast(const Game &game, const Result &result,
                                  TerminalHeuristic heuristic,
                                  Deadline deadline,
-                                 const Forecast *prefix = nullptr) {
+                                 const Forecast *prefix = nullptr,
+                                 const Game *successor = nullptr) {
     auto objective = cumulative_objective(result, prefix);
     auto daily_types = prefix ? prefix->daily_types : std::vector<int>{};
     daily_types.push_back(int(result.day_types.size()));
     if (game.day == game.days)
         return {Game{}, objective, {}, std::move(daily_types)};
-    auto next = advance_day(game, result);
+    auto next = successor ? *successor : advance_day(game, result);
     auto readiness = terminal_readiness(next, heuristic, deadline);
     return {std::move(next), objective, readiness, std::move(daily_types)};
 }
 
 inline bool equivalent_terminal(const Forecast &a, const Forecast &b) {
     if (a.next.day != b.next.day || a.next.global_types != b.next.global_types ||
-        a.next.roads != b.next.roads || a.next.road_history != b.next.road_history)
+        a.next.roads != b.next.roads || a.next.road_history != b.next.road_history ||
+        a.next.scenario_previous_fresh != b.next.scenario_previous_fresh)
         return false;
     for (size_t i = 0; i < a.next.agents.size(); ++i)
         if (a.next.agents[i].position != b.next.agents[i].position ||
@@ -149,6 +152,47 @@ inline bool equivalent_terminal(const Forecast &a, const Forecast &b) {
 inline bool better_forecast(const Forecast &a, const Forecast &b) {
     return std::tie(a.objective, a.readiness) > std::tie(b.objective, b.readiness);
 }
+
+inline bool same_finalist_terminal(const Result &a, const Result &b) {
+    return a.global_types == b.global_types && a.day_types == b.day_types &&
+        std::equal(a.agents.begin(), a.agents.end(), b.agents.begin(), b.agents.end(),
+                   [](const Agent &left, const Agent &right) {
+            return left.position == right.position && left.fuel == right.fuel;
+        });
+}
+
+struct ForecastFinalist {
+    DayPlan plan;
+    std::pair<Objective, Readiness> rank;
+};
+
+class ForecastFinalists {
+    static constexpr size_t limit = 6;
+  public:
+    std::vector<ForecastFinalist> entries;
+
+    void retain(const Actions &actions, const Result &result, const Forecast &forecast) {
+        if (forecast.daily_types.size() != 2)
+            return;
+        const auto rank = std::make_pair(forecast.objective, forecast.readiness);
+        if (entries.size() == limit && rank <= entries.back().rank)
+            return;
+        const auto same = std::find_if(entries.begin(), entries.end(), [&](const auto &candidate) {
+            return same_finalist_terminal(result, candidate.plan.result);
+        });
+        if (same != entries.end()) {
+            if (same->rank >= rank)
+                return;
+            entries.erase(same);
+        }
+        const auto position = std::find_if(entries.begin(), entries.end(), [&](const auto &candidate) {
+            return rank > candidate.rank;
+        });
+        entries.insert(position, {{actions, result}, rank});
+        if (entries.size() > limit)
+            entries.pop_back();
+    }
+};
 
 inline void retain_forecast(std::vector<Forecast> &beam, Forecast candidate,
                             size_t width) {
@@ -209,7 +253,7 @@ inline std::vector<bool> consecutive_short_days(const Game &game) {
 }
 
 inline Json lookahead_plan(const Game &game, int trials, int seed, Deadline start,
-                           Deadline end, LookaheadOptions options) {
+                           Deadline end, LookaheadOptions options, ForecastFinalists *finalists = nullptr) {
     const int horizon = std::min(options.depth, game.days - game.day + 1);
     if (horizon == 1)
         return plan_day(game, trials, seed, start, end);
@@ -314,6 +358,10 @@ inline Json lookahead_plan(const Game &game, int trials, int seed, Deadline star
             }
             if (expired(end) || next_beam.empty())
                 break;
+            if (finalists && depth == 2) {
+                const auto &candidate = candidates[root.candidate];
+                finalists->retain(candidate.actions, candidate.result, next_beam.front());
+            }
             root.beam = std::move(next_beam);
             ++completed_roots;
             compared_incumbent |= root.candidate == chosen;

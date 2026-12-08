@@ -3,10 +3,12 @@
 
 namespace hexudon {
 // Evaluate short forecasts locally; the server only receives the chosen types.
-inline Json select_roles(const Game &g, int trials, int seed, double seconds) {
+inline Json select_roles(Game g, int trials, int seed, double seconds,
+                         TrafficPredictor predictor = TrafficPredictor::baseline) {
     auto start = Clock::now();
     auto end = start + std::chrono::duration_cast<Clock::duration>(
                            std::chrono::duration<double>(seconds));
+    configure_prediction(g, predictor, end);
     int n = int(g.agents.size());
     if (n < 2)
         throw std::runtime_error("Role selection needs at least two agents");
@@ -119,13 +121,13 @@ inline Json select_roles(const Game &g, int trials, int seed, double seconds) {
 
 inline Json rollout(Game projection, int trials, int seed, double seconds,
                     LookaheadOptions options, const AlnsOptions &alns,
-                    const TrafficOptions &traffic = {}) {
+                    const TrafficOptions &traffic = {}, ForecastOptions forecast = {}) {
     const auto initial_types = projection.global_types;
     Json::Array reports;
     int daily_types = 0, servings = 0;
     for (int day = projection.day; day <= projection.days; ++day) {
         auto response = traffic_solve_day(projection, trials,
-            int((unsigned(seed) + unsigned(day - 1)) & 0x7fffffffU), seconds, options, alns, traffic);
+            int((unsigned(seed) + unsigned(day - 1)) & 0x7fffffffU), seconds, options, alns, traffic, forecast);
         auto actions = parse_actions(projection, response.at("actions"));
         Grid grid(projection);
         auto result = simulate(projection, grid, actions);

@@ -110,7 +110,7 @@ struct RoadGuide {
         for (size_t cell = 0; cell < weights.size(); ++cell) {
             if (game.terrain[cell] != "road")
                 continue;
-            prior[cell] = forecast_road_carry(game, int(cell));
+            prior[cell] = predicted_carry(game, int(cell)) + predicted_fresh(game, int(cell));
             const int duration = grid.times[cell];
             const int other_use = warm[cell] / std::max<int>(2, game.agents.size());
             const int delta = impact(int(cell), other_use + duration) - impact(int(cell), other_use);
@@ -130,7 +130,9 @@ struct RoadGuide {
         if (options.model == CongestionModel::linear || game.jam_threshold < 0)
             return stay * (next_weight + second_weight);
         const int next = time_for(1LL * prior[cell] + stay) - time_for(prior[cell]);
-        const int later = time_for(stay) - time_for(0);
+        const auto later_base = game.prediction && second_weight ?
+            predicted_fresh(game, cell) + projected_demand(game, cell, game.day + 1).point : 0;
+        const int later = time_for(later_base + stay) - time_for(later_base);
         return std::min(demand[cell], 8) * (next_weight * next + second_weight * later);
     }
 

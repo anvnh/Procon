@@ -105,6 +105,31 @@ inline Json normalize_official(const Json &config, const Json &day,
     const int busy = nonnegative(config.at("busyThreshold"), "busyThreshold");
     const int jam = nonnegative(config.at("jammedThreshold"), "jammedThreshold", busy);
     game["traffic_thresholds"] = Json::Object{{"busy", busy}, {"jam", jam}, {"teams", teams}};
+    if (!is_null(day) && day.contains("others")) {
+        // Keep only the documented observation fields. Null entries preserve
+        // slot order and let the optional parser report malformed observations.
+        const auto *rows = std::get_if<Json::Array>(&day.at("others").value);
+        if (rows && rows->size() < size_t(teams)) {
+            Json::Array others;
+            for (const auto &row : *rows) {
+                const auto *roster = std::get_if<Json::Array>(&optional_field(row, "agents").value);
+                Json observed_agents;
+                if (roster && roster->size() <= starts.size()) {
+                    Json::Array sanitized;
+                    for (const auto &agent : *roster)
+                        sanitized.emplace_back(Json::Object{
+                            {"pos", optional_integer(optional_field(agent, "pos"))},
+                            {"kind", optional_integer(optional_field(agent, "kind"))}});
+                    observed_agents = std::move(sanitized);
+                }
+                others.emplace_back(Json::Object{
+                    {"id", optional_integer(optional_field(row, "id"))}, {"agents", std::move(observed_agents)}});
+            }
+            game["others"] = std::move(others);
+        } else {
+            game["others"] = Json();
+        }
+    }
     return game;
 }
 inline bool has_unknown_roles(const Json &game) {
@@ -295,6 +320,18 @@ inline TrafficOptions traffic_options(const Json &request) {
             options.model = CongestionModel::threshold;
         else if (name != "corridor")
             throw std::runtime_error("Unknown congestion model");
+    }
+    return options;
+}
+
+inline ForecastOptions benchmark_forecast_options(const Json &request) {
+    ForecastOptions options;
+    if (request.contains("benchmark_forecast")) {
+        const auto &settings = request.at("benchmark_forecast");
+        options.predictor = parse_predictor(settings.at("predictor").str());
+        options.telemetry = true;
+        if (settings.contains("robust"))
+            options.robust = std::get<bool>(settings.at("robust").value);
     }
     return options;
 }

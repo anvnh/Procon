@@ -1,4 +1,5 @@
 #pragma once
+#include "robust_forecast.hpp"
 #include "alns.hpp"
 #include "traffic_recovery.hpp"
 
@@ -757,7 +758,8 @@ inline void focused_repair(const Game &game, const Grid &grid, const Result &see
 
 inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
                             Deadline end, LookaheadOptions lookahead,
-                            const AlnsOptions &alns, const TrafficOptions &opts) {
+                            const AlnsOptions &alns, const TrafficOptions &opts,
+                            ForecastFinalists *finalists = nullptr) {
     const auto start = Clock::now();
     if (!opts.enabled || end - start < std::chrono::milliseconds(20)) {
         plan_report(initial)["traffic_termination"] = opts.enabled ? "insufficient_time" : "disabled";
@@ -895,6 +897,8 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
         forecast_start = Clock::now();
         auto forecast = evaluate(*result);
         stats.forecast_seconds += std::chrono::duration<double>(Clock::now() - forecast_start).count();
+        if (finalists && forecast)
+            finalists->retain(candidate_actions, *result, *forecast);
         // All candidates in this submission have the same response time.
         // Congestion and terminal estimates only choose which to simulate.
         if (!forecast || forecast->objective <= std::max(forecast_reference, best->objective)) {
@@ -964,15 +968,73 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
     return output;
 }
 
-inline Json traffic_solve_day(const Game &game, int trials, int seed, double seconds,
+inline void finalize_traffic_experiment(const Game &game, Json &plan, int trials, int seed,
+                                        Deadline start, Deadline search_end, Deadline end,
+                                        LookaheadOptions lookahead, const ForecastOptions &forecast,
+                                        const ForecastFinalists &pool) {
+    if (!forecast.telemetry || expired(end))
+        return;
+    const Grid grid(game);
+    const auto actions = parse_actions(game, plan.at("actions"));
+    const DayPlan incumbent{actions, simulate(game, grid, actions)};
+    const DayPlan *selected = &incumbent;
+    Json scenarios;
+    if (forecast.robust) {
+        constexpr int runs_per_scenario = 4;
+        const auto point_fingerprint = action_fingerprint(plan.at("official_actions"));
+        auto decision = robust_select(game, incumbent, pool, search_end, [&](const Result &today, const Game &next) {
+            return alns_forecast(game, today, 2, trials, seed, lookahead.heuristic, search_end,
+                                 &next, runs_per_scenario);
+        });
+        selected = decision.winner;
+        scenarios = std::move(decision.scenarios);
+        if (selected != &incumbent) {
+            auto details = plan.at("report").object();
+            plan = serialize_plan(game, grid, *selected,
+                                  details.at("candidate_layouts_checked").integer(), start);
+            auto &report = plan_report(plan);
+            for (const auto *key : {"lookahead", "alns", "traffic_search", "layout_termination",
+                                    "alns_termination", "traffic_termination"}) {
+                auto saved = details.find(key);
+                if (saved != details.end())
+                    report[key] = std::move(saved->second);
+            }
+        }
+        decision.detail["point_action_fingerprint"] = point_fingerprint;
+        decision.detail["selected_action_fingerprint"] = action_fingerprint(plan.at("official_actions"));
+        plan_report(plan)["robust_search"] = std::move(decision.detail);
+    }
+    if (!expired(end)) {
+        auto telemetry = traffic_forecast_report(game, selected->result, plan.at("official_actions"),
+                                                 forecast.predictor).object();
+        if (!std::holds_alternative<std::nullptr_t>(scenarios.value))
+            telemetry["scenarios"] = std::move(scenarios);
+        plan_report(plan)["traffic_prediction"] = std::move(telemetry);
+    }
+    plan_report(plan)["optimizer_seconds"] = std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+inline Deadline traffic_search_deadline(Deadline start, Deadline end, ForecastOptions forecast) {
+    // A small slice of the same budget for binding telemetry to the final matrix.
+    return forecast.telemetry ? end - std::min(Clock::duration(std::chrono::milliseconds(8)),
+                                               (end - start) / 16) : end;
+}
+
+inline Json traffic_solve_day(Game &game, int trials, int seed, double seconds,
                                LookaheadOptions lookahead, const AlnsOptions &alns,
-                               const TrafficOptions &traffic) {
+                               const TrafficOptions &traffic, ForecastOptions forecast = {}) {
     const auto start = Clock::now();
     const auto end = start + std::chrono::duration_cast<Clock::duration>(
         std::chrono::duration<double>(seconds));
+    const auto search_end = traffic_search_deadline(start, end, forecast);
+    configure_prediction(game, forecast.predictor, search_end);
+    ForecastFinalists pool;
+    auto *finalists = forecast.robust && game.prediction && game.day < game.days ? &pool : nullptr;
     // Give the checkpoint solver the identical budget and spend only its
     // remaining time on Stage 3.
-    auto warm = solve_day(game, trials, seed, start, end, lookahead, alns);
-    return traffic_refine(game, std::move(warm), trials, seed, end, lookahead, alns, traffic);
+    auto warm = solve_day(game, trials, seed, start, search_end, lookahead, alns, finalists);
+    auto plan = traffic_refine(game, std::move(warm), trials, seed, search_end, lookahead, alns, traffic, finalists);
+    finalize_traffic_experiment(game, plan, trials, seed, start, search_end, end, lookahead, forecast, pool);
+    return plan;
 }
 } // namespace hexudon

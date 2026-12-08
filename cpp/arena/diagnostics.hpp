@@ -13,6 +13,46 @@ inline int road_code(const std::string &name) {
     return name == "congested" ? 1 : 0;
 }
 
+inline std::optional<std::map<int, std::string>> read_forecast_roads(
+    const Json &value, const std::vector<int> &cells) {
+    const auto *roads = std::get_if<Json::Object>(&value.value);
+    if (!roads || roads->size() != cells.size())
+        return {};
+    std::map<int, std::string> decoded;
+    for (int cell : cells) {
+        auto key = roads->find(std::to_string(cell));
+        if (key == roads->end())
+            return {};
+        const auto *name = std::get_if<std::string>(&key->second.value);
+        if (!name || (*name != "smooth" && *name != "congested" && *name != "jam"))
+            return {};
+        decoded.emplace(cell, *name);
+    }
+    return decoded;
+}
+
+inline Json early_refueling(const Game &next, const Grid &grid) {
+    std::vector<int> fastest(next.terrain.size(), INF);
+    for (const auto &agent : next.agents) {
+        if (agent.patrol)
+            continue;
+        auto steps = grid.walk(agent.position, next.steps).first;
+        for (size_t cell = 0; cell < steps.size(); ++cell)
+            fastest[cell] = std::min(fastest[cell], steps[cell]);
+    }
+    Json::Array patrols;
+    const int opening = std::max(1, next.steps / 4);
+    for (const auto &agent : next.agents) {
+        if (!agent.patrol)
+            continue;
+        const int steps = std::max(1, fastest[agent.position]);
+        patrols.emplace_back(Json::Object{{"id", agent.id}, {"fuel", agent.fuel},
+            {"steps_to_tanker_at_patrol_start", steps <= next.steps ? Json(steps) : Json()},
+            {"reachable_in_opening_quarter", steps <= opening}});
+    }
+    return patrols;
+}
+
 inline Json agents_json(const std::vector<Agent> &agents) {
     Json::Array rows;
     for (const auto &a : agents)

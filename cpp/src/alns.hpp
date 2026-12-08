@@ -880,9 +880,10 @@ inline Json stats_report(const AlnsStats &stats, double elapsed) {
 }
 inline std::optional<Forecast> alns_forecast(const Game &g, const Result &result,
                                              int depth, int trials, int seed,
-                                             TerminalHeuristic heuristic, Deadline end) {
+                                             TerminalHeuristic heuristic, Deadline end,
+                                             const Game *successor = nullptr, int sample_limit = 0) {
     auto short_days = consecutive_short_days(g);
-    std::vector<Forecast> beam{extend_forecast(g, result, heuristic, end)};
+    std::vector<Forecast> beam{extend_forecast(g, result, heuristic, end, nullptr, successor)};
     for (int offset = 1; offset < depth && !expired(end); ++offset) {
         std::vector<Forecast> next_beam;
         const size_t width = offset + 1 == depth ? 1 : 2;
@@ -893,8 +894,9 @@ inline std::optional<Forecast> alns_forecast(const Game &g, const Result &result
             std::vector<DayPlan> plans;
             int forecast_seed = int(((unsigned(seed) + unsigned(offset)) ^ 0x2e8fU) & 0x7fffffffU);
             try {
-                sample_day(next, grid, forecast_seed, std::clamp(trials * 2, 8, 18) +
-                           (short_days[next.day - 1] ? 4 : 0), end, plans, tried);
+                const int runs = sample_limit ? sample_limit :
+                    std::clamp(trials * 2, 8, 18) + (short_days[next.day - 1] ? 4 : 0);
+                sample_day(next, grid, forecast_seed, runs, end, plans, tried);
             } catch (const std::runtime_error &) {
                 return {};
             }
@@ -923,7 +925,7 @@ inline std::optional<Forecast> alns_forecast(const Game &g, const Result &result
 
 inline Json refine_day(const Game &game, Json initial, int trials, int seed,
                        Deadline start, Deadline end, LookaheadOptions lookahead,
-                       const AlnsOptions &options) {
+                       const AlnsOptions &options, ForecastFinalists *finalists = nullptr) {
     const auto refinement_start = Clock::now();
     if (end - refinement_start < std::chrono::milliseconds(3)) {
         plan_report(initial)["alns_termination"] = "insufficient_time";
@@ -1033,6 +1035,8 @@ inline Json refine_day(const Game &game, Json initial, int trials, int seed,
             }
             ++stats.forecasts;
             auto evaluated = alns_forecast(game, result, depth, trials, seed, lookahead.heuristic, end);
+            if (finalists && evaluated)
+                finalists->retain(moves, result, *evaluated);
             if (!evaluated || std::tie(evaluated->objective, evaluated->readiness) <=
                               std::tie(selected_rank.first, selected_rank.second)) {
                 ++stats.forecast_rejected;
@@ -1081,14 +1085,15 @@ inline Json refine_day(const Game &game, Json initial, int trials, int seed,
 }
 
 inline Json solve_day(const Game &game, int trials, int seed, Deadline start, Deadline end,
-                      LookaheadOptions lookahead, const AlnsOptions &alns) {
+                      LookaheadOptions lookahead, const AlnsOptions &alns,
+                      ForecastFinalists *finalists = nullptr) {
     if (!alns.iterations) {
-        auto plan = lookahead_plan(game, trials, seed, start, end, lookahead);
+        auto plan = lookahead_plan(game, trials, seed, start, end, lookahead, finalists);
         plan_report(plan)["alns_termination"] = "disabled";
         return plan;
     }
     const auto seed_end = start + (end - start) * 3 / 5;
-    auto seed_plan = lookahead_plan(game, trials, seed, start, seed_end, lookahead);
-    return refine_day(game, std::move(seed_plan), trials, seed, start, end, lookahead, alns);
+    auto seed_plan = lookahead_plan(game, trials, seed, start, seed_end, lookahead, finalists);
+    return refine_day(game, std::move(seed_plan), trials, seed, start, end, lookahead, alns, finalists);
 }
 } // namespace hexudon

@@ -231,7 +231,7 @@ inline long long forecast_road_carry(const Game &game, int cell) {
     return recent + (game.teams == 1 || game.day == 2 ? unobserved : (unobserved + 1) / 2);
 }
 
-inline Game advance_day(const Game &current, const Result &result) {
+inline Game successor_state(const Game &current, const Result &result) {
     Game next = current;
     next.agents = result.agents;
     next.global_types = result.global_types;
@@ -240,6 +240,15 @@ inline Game advance_day(const Game &current, const Result &result) {
     if (!next.day_steps.empty())
         next.steps = next.day_steps.at(next.day - 1);
     next.road_history = {result.road_stay, current.road_history[0]};
+    next.opponents = {};
+    next.previous_opponents = {};
+    next.previous_roads.clear();
+    next.scenario_previous_fresh.clear();
+    return next;
+}
+
+inline Game advance_day_baseline(const Game &current, const Result &result) {
+    auto next = successor_state(current, result);
     for (size_t cell = 0; cell < current.terrain.size(); ++cell) {
         if (current.terrain[cell] != "road")
             continue;

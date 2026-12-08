@@ -1,7 +1,91 @@
 #pragma once
 #include "alns.hpp"
+#include "robust_forecast.hpp"
 
 namespace hexudon {
+
+inline Json traffic_forecast_probe(const Json &request, const Game &game, Deadline end) {
+    const Grid grid(game);
+    const auto &matrix = request.at("official_actions");
+    const auto result = simulate(game, grid, parse_official_actions(game, grid, matrix));
+    const auto &scenario_flag = optional_field(request, "scenario_snapshots");
+    const auto enabled = std::get_if<bool>(&scenario_flag.value);
+    Json::Object forecasts;
+    for (const auto &name : request.at("predictors").array()) {
+        if (expired(end))
+            break;
+        auto local = game;
+        const auto model = parse_predictor(name.str());
+        configure_prediction(local, model, end);
+        if (expired(end))
+            break;
+        auto telemetry = traffic_forecast_report(local, result, matrix, model).object();
+        if (enabled && *enabled && local.prediction && !expired(end)) {
+            const auto next = advance_day(local, result);
+            const auto relevance = successor_road_relevance(next, result, Grid(next), end);
+            auto optimistic = perturb_traffic(local, result, next, relevance, TrafficScenario::optimistic, end);
+            auto pessimistic = perturb_traffic(local, result, next, relevance, TrafficScenario::pessimistic, end);
+            if (!expired(end))
+                telemetry["scenarios"] = Json::Object{
+                    {"optimistic", scenario_roads(optimistic)}, {"pessimistic", scenario_roads(pessimistic)}};
+        }
+        forecasts[name.str()] = std::move(telemetry);
+    }
+    return forecasts;
+}
+
+inline Json traffic_finalist_probe(const Json &request, Game &game, int trials, int seed,
+                                   Deadline end, ForecastOptions options) {
+    const auto &matrices = request.at("candidate_pool").array();
+    if (matrices.empty() || matrices.size() > 6 || game.day == game.days)
+        throw std::runtime_error("A fixed pool needs 1..6 matrices and a successor day");
+    configure_prediction(game, options.predictor, end);
+    const Grid grid(game);
+    std::vector<DayPlan> plans;
+    ForecastFinalists finalists;
+    Json::Array point_scores;
+    size_t chosen = 0;
+    std::optional<Forecast> reference;
+    for (size_t i = 0; i < matrices.size(); ++i) {
+        auto actions = parse_official_actions(game, grid, matrices[i]);
+        auto result = simulate(game, grid, actions);
+        const bool preserves_brands = plans.empty() ||
+            std::includes(result.global_types.begin(), result.global_types.end(),
+                          plans.front().result.global_types.begin(), plans.front().result.global_types.end());
+        auto evaluated = preserves_brands && !expired(end) ?
+            alns_forecast(game, result, 2, trials, seed, TerminalHeuristic::coverage, end) : std::nullopt;
+        Json point;
+        if (evaluated) {
+            Json::Object score;
+            write_forecast(score, evaluated->objective, evaluated->readiness, evaluated->daily_types);
+            point = std::move(score);
+            finalists.retain(actions, result, *evaluated);
+            if (i == 0 || (reference && better_forecast(*evaluated, *reference))) {
+                chosen = i;
+                reference = std::move(evaluated);
+            }
+        }
+        point_scores.push_back(std::move(point));
+        plans.push_back({std::move(actions), std::move(result)});
+    }
+    const auto &incumbent = plans[chosen];
+    const DayPlan *selected = &incumbent;
+    Json scenarios, robust;
+    if (options.robust) {
+        const auto fault = optional_integer(optional_field(request, "interrupt_scenarios_after"));
+        auto decision = robust_select(game, incumbent, finalists, end, [&](const Result &today, const Game &next) {
+            return alns_forecast(game, today, 2, trials, seed, TerminalHeuristic::coverage, end, &next, 4);
+        }, fault);
+        selected = decision.winner;
+        scenarios = std::move(decision.scenarios);
+        robust = std::move(decision.detail);
+    }
+    const auto matrix = serialize_official_actions(game, grid, selected->actions);
+    auto forecast = traffic_forecast_report(game, selected->result, matrix, options.predictor).object();
+    forecast["scenarios"] = std::move(scenarios);
+    return Json::Object{{"point_index", int(chosen)}, {"point_scores", std::move(point_scores)},
+        {"official_actions", matrix}, {"traffic_prediction", std::move(forecast)}, {"robust_search", std::move(robust)}};
+}
 
 // Measure the exact snapshots and their forecasts after the workers finish.
 inline Json inspect_candidate(const Game &game, const Grid &grid, const Actions &actions,

@@ -281,7 +281,7 @@ class Arena {
             auto predicted_start = shared_;
             predicted_start.roads = team.predicted_roads;
             std::optional<Grid> predicted_grid;
-            if (shared_.day > 1)
+            if (shared_.day > 1 && team.predicted_roads.size() == road_cells_.size())
                 predicted_grid.emplace(predicted_start);
             auto details = motion(game, grid, smooth_grid, predicted_grid ? &*predicted_grid : nullptr,
                                   plan.actions, result);
@@ -293,17 +293,45 @@ class Arena {
             Json::Object traffic_row{
                 {"team_id", id}, {"own_occupancy", column([&](int cell) { return result.road_stay[cell]; })},
                 {"opponent_occupancy", column([&](int cell) { return total[cell] - result.road_stay[cell]; })},
-                {"predicted_next_condition", Json()}};
-            Json probe;
+                {"predicted_next_condition", Json()}, {"baseline_next_condition", Json()},
+                {"forecast_source", "unavailable"}, {"planner_forecast", Json()}};
+            Json probe, refueling;
             if (has_next) {
-                const auto forecast = advance_day(game, result);
-                traffic_row["predicted_next_condition"] = codes(forecast.roads);
-                if (probe_successors_) {
-                    auto actual = forecast;
-                    actual.roads = next_roads;
-                    probe = successor_probe(forecast, actual);
+                auto forecast = advance_day_baseline(game, result);
+                traffic_row["baseline_next_condition"] = codes(forecast.roads);
+                const auto submission = submissions.find(std::to_string(id));
+                const auto *identity = submission == submissions.end() ? nullptr :
+                    std::get_if<std::string>(&optional_field(submission->second, "forecast_policy").value);
+                const bool legacy = submission == submissions.end() ||
+                    !submission->second.contains("forecast_policy") ||
+                    (identity && *identity == "archived_baseline_compatible");
+                auto reported = false;
+                if (!legacy && plan.status == "accepted") {
+                    const auto &telemetry = optional_field(submission->second, "forecast");
+                    const auto *fingerprint = std::get_if<std::string>(
+                        &optional_field(telemetry, "action_fingerprint").value);
+                    const auto roads = read_forecast_roads(optional_field(telemetry, "roads"), road_cells_);
+                    if (roads && fingerprint && *fingerprint == action_fingerprint(plan.submitted) &&
+                        optional_integer(optional_field(telemetry, "day")) == game.day) {
+                        forecast.roads = *roads;
+                        traffic_row["forecast_source"] = "planner";
+                        traffic_row["planner_forecast"] = telemetry;
+                        reported = true;
+                    }
                 }
-                forecasts.emplace(id, forecast.roads);
+                if (legacy)
+                    traffic_row["forecast_source"] = "archived_baseline_compatible";
+                if (legacy || reported) {
+                    traffic_row["predicted_next_condition"] = codes(forecast.roads);
+                    forecasts.emplace(id, forecast.roads);
+                }
+                auto actual = forecast;
+                actual.roads = next_roads;
+                if (probe_successors_) {
+                    if (legacy || reported)
+                        probe = successor_probe(forecast, actual);
+                    refueling = early_refueling(actual, Grid(actual));
+                }
             }
             traffic_teams.emplace_back(std::move(traffic_row));
             daily.emplace_back(Json::Object{
@@ -313,6 +341,7 @@ class Arena {
                 {"official_actions", serialize_official_actions(game, grid, plan.actions)},
                 {"start_agents", agents_json(game.agents)}, {"checked", std::move(checked)},
                 {"missing_brands", strings(missing_brands)}, {"opening_bounds", std::move(missing)},
+                {"actual_next_early_refueling", std::move(refueling)},
                 {"motion", std::move(details)}, {"successor_road_control", std::move(probe)}});
         }
 
@@ -335,8 +364,9 @@ class Arena {
             team.agents = std::move(result.agents);
             team.own_history[1] = std::move(team.own_history[0]);
             team.own_history[0] = std::move(result.road_stay);
-            if (has_next)
-                team.predicted_roads = std::move(forecasts.at(id));
+            auto forecast = forecasts.find(id);
+            team.predicted_roads = forecast == forecasts.end() ? std::map<int, std::string>{} :
+                                                                std::move(forecast->second);
         }
         exact_history_[1] = std::move(exact_history_[0]);
         exact_history_[0] = std::move(total);
