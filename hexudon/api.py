@@ -76,7 +76,7 @@ class Response:
 
     @property
     def ok(self) -> bool:
-        return 200 <= self.status_code < 400
+        return 200 <= self.status_code < 300
 
     @property
     def text(self) -> str:
@@ -140,18 +140,19 @@ class Client:
             self.session.headers["Authorization"] = f"Bearer {token}"
 
     def request(
-        self, method: str, endpoint: str, *, params=None, body=None
+        self, method: str, endpoint: str, *, params=None, body=None, timeout=None
     ) -> dict[str, Any]:
         if method not in ("GET", "POST"):
             raise ValueError("API client supports only GET/POST")
         try:
             # POST is deliberately never retried after an uncertain network result.
+            started = time.monotonic()
             response = self.session.request(
                 method,
                 self.base_url + endpoint,
                 params=params,
                 json=body,
-                timeout=self.timeout,
+                timeout=self.timeout if timeout is None else min(self.timeout, timeout),
             )
         except (OSError, urllib.error.URLError, http.client.HTTPException) as exc:
             raise APITransportError(
@@ -162,14 +163,16 @@ class Client:
         if date_header:
             try:
                 self.server_timestamp = parsedate_to_datetime(date_header).timestamp()
-                self.server_observed_at = time.monotonic()
+                # Include transit time when estimating how much of a window remains.
+                self.server_observed_at = started
             except (ValueError, TypeError, OverflowError):
                 pass
         try:
             payload = response.json()
-        except ValueError:
-            error_payload: dict[str, Any] = {"text": response.text[:2000]}
-            payload = error_payload
+        except ValueError as exc:
+            if response.ok:
+                raise APIContractError(f"{method} {endpoint} returned invalid JSON") from exc
+            payload = {"text": response.text[:2000]}
         if not response.ok:
             detail = _json_dumps(payload)
             if self._token:
@@ -180,6 +183,8 @@ class Client:
                 )
             except ValueError:
                 retry_after = None
+            if retry_after is not None and not math.isfinite(retry_after):
+                retry_after = None
             raise APIHTTPError(
                 f"{method} {endpoint} returned HTTP {response.status_code}: {detail[:1200]}",
                 status_code=response.status_code,
@@ -188,12 +193,6 @@ class Client:
             )
         if not isinstance(payload, dict):
             raise APIContractError(f"{method} {endpoint} must return a JSON object")
-        content_type = _header(response.headers, "Content-Type", "") or ""
-        if (
-            "text" in payload
-            and content_type.split(";")[0].strip().lower() != "application/json"
-        ):
-            raise APIContractError(f"{method} {endpoint} returned non-JSON content")
         return payload
 
     def clock_samples(self):

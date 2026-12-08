@@ -56,7 +56,7 @@ class BridgeFailureTests(unittest.TestCase):
             args.settings = settings
             effective = live_settings(args)
             with patch('hexudon.native_bridge.request_native',
-                       return_value={'actions': {}, 'official_actions': [], 'report': {}}) as native:
+                       return_value={'actions': {}, 'official_actions': [], 'report': {'score': {}}}) as native:
                 plan_day({}, seconds=effective.seconds, trials=effective.trials,
                          seed=effective.seed, seed_offset=7, lookahead=effective.lookahead,
                          terminal_heuristic=effective.terminal_heuristic,
@@ -465,7 +465,7 @@ class NativeSolverTests(unittest.TestCase):
         request.update(state={}, ends_at=1010,
                        clock={'server_timestamp': 1000, 'observed_at': 100})
         timing = request_native(request)['result']
-        self.assertEqual(timing, {'remaining': 7, 'seconds': 5, 'open': True})
+        self.assertEqual(timing, {'remaining': 6, 'seconds': 4, 'open': True})
         request.update(now=110)
         self.assertFalse(request_native(request)['result']['open'])
 

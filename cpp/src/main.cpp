@@ -16,7 +16,7 @@ int main() {
             Json response = operation == "timing" ? timing(request)
                 : operation == "retry_policy" ? retry_policy(request)
                 : operation == "collection_summary" ? collection_summary(request)
-                : operation == "official_plan" ? official_plan(request.at("game"), request.at("plan"), request.at("game_id"))
+                : operation == "official_plan" ? official_plan(parse_game(request.at("game")), request.at("plan"), request.at("game_id"))
                 : operation == "neutral_agents" ? neutral_agents(request.at("game"), request.at("commands"))
                 : validate_runtime(request);
             // These operations may return arrays; wrap them for the transport.
@@ -141,7 +141,8 @@ int main() {
             Grid grid(game);
             auto actions =
                 parse_official_actions(game, grid, request.at("official_actions"));
-            auto result = report(game, simulate(game, grid, actions), 0, 0).object();
+            const auto simulated = simulate(game, grid, actions);
+            auto result = report(game, simulated, 0, 0).object();
             if (request.contains("traffic_details") && std::get<bool>(request.at("traffic_details").value)) {
                 Json::Object by_agent;
                 for (size_t i = 0; i < actions.size(); ++i) {
@@ -151,6 +152,19 @@ int main() {
                     by_agent[game.agents[i].id] = std::move(cells);
                 }
                 result["road_stay_by_agent"] = std::move(by_agent);
+                if (game.day < game.days) {
+                    TrafficOptions options;
+                    options.model = CongestionModel::threshold;
+                    const RoadGuide guide(game, grid, simulated, options, Deadline::max());
+                    Json::Object carry, conditions;
+                    for (const auto &[cell, condition] : advance_day(game, simulated).roads) {
+                        const auto key = std::to_string(cell);
+                        carry[key] = double(guide.prior[cell]);
+                        conditions[key] = condition;
+                    }
+                    result["forecast_road_carry"] = std::move(carry);
+                    result["forecast_next_road_conditions"] = std::move(conditions);
+                }
             }
             result["actions"] = serialize_actions(game, actions);
             result["official_actions"] =

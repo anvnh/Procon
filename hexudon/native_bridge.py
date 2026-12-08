@@ -41,6 +41,8 @@ def request_native(request: dict, *, binary=None, timeout: float | None = None) 
         ) from exc
     except OSError as exc:
         raise APIContractError(f"Cannot execute C++ solver {path}: {exc}") from exc
+    except UnicodeError as exc:
+        raise APIContractError("C++ solver returned invalid UTF-8") from exc
     if result.returncode:
         raise APIContractError(
             f"C++ solver failed ({result.returncode}): {result.stderr[:1000]}"
@@ -73,6 +75,7 @@ def plan_day(
     alns_iterations=0,
     alns_workers=1,
     traffic_profile="stage2",
+    timeout=None,
 ) -> dict:
     data = request_native(
         {
@@ -88,7 +91,13 @@ def plan_day(
             "traffic": {"profile": traffic_profile},
         },
         binary=binary,
+        timeout=timeout,
     )
+    if (not isinstance(data.get("actions"), dict)
+        or not isinstance(data.get("official_actions"), list)
+        or not isinstance(data.get("report"), dict)
+        or not isinstance(data["report"].get("score"), dict)):
+        raise APIContractError("C++ solver returned an incomplete plan")
     return {
         "commands": data["actions"],
         "official_actions": data["official_actions"],
@@ -172,8 +181,9 @@ def choose_official_roles(
     seconds=9.0,
     role_input=None,
     binary=None,
+    timeout=None,
 ) -> dict:
-    return request_native(
+    data = request_native(
         {
             "operation": "choose_roles",
             "config": config,
@@ -184,4 +194,11 @@ def choose_official_roles(
             "role_input": role_input,
         },
         binary=binary,
+        timeout=timeout,
     )
+    selected = data.get("types")
+    if (not isinstance(selected, list) or len(selected) != len(config["agents"])
+        or any(type(kind) is not int or kind not in (0, 1) for kind in selected)
+        or not isinstance(data.get("reason"), str)):
+        raise APIContractError("C++ solver returned an invalid role assignment")
+    return data

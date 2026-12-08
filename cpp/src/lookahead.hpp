@@ -178,10 +178,12 @@ inline void sample_day(const Game &game, const Grid &grid, int seed, int runs,
                                   int(run_seed & 0x7fffffffU), deadline);
         if (expired(deadline))
             break;
-        auto result = simulate(game, grid, actions);
+        auto result = simulate_layout(game, grid, actions);
+        if (!result)
+            continue;
         ++tried;
         if (!expired(deadline))
-            plans.push_back({std::move(actions), std::move(result)});
+            plans.push_back({std::move(actions), std::move(*result)});
     }
 }
 

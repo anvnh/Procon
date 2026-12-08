@@ -552,10 +552,10 @@ class RunnerTests(unittest.TestCase):
         runner.log = messages.append
         runner._print_collection_totals(state, result)
         self.assertEqual(len(messages), 4)
-        self.assertIn("Loại (đã thu thập/tổng): 20/20", messages)
-        self.assertIn("Tổng số loại tối đa đã thu thập 1 ngày: 11", messages)
-        self.assertIn("Tổng thu thập: 40 suất", messages)
-        self.assertIn("Tổng số quán: 32 -> tổng tối đa: 640", messages)
+        self.assertIn("Global types collected / available: 20/20", messages)
+        self.assertIn("Highest daily distinct count: 11", messages)
+        self.assertIn("Total servings: 40", messages)
+        self.assertIn("Spots: 32. Serving upper bound: 640", messages)
 
     def test_summary_uses_lower_stock_when_it_is_less_than_patrol_count(self):
         runner = self.runner()
@@ -570,8 +570,8 @@ class RunnerTests(unittest.TestCase):
         runner._print_collection_totals(
             state, {"detail": {"7": {"distinct_types": 0, "total_servings": 0}}}
         )
-        self.assertIn("Tổng thu thập: 0 suất", messages)
-        self.assertIn("Tổng số quán: 3 -> tổng tối đa: 10", messages)
+        self.assertIn("Total servings: 0", messages)
+        self.assertIn("Spots: 3. Serving upper bound: 10", messages)
 
     def test_summary_does_not_use_stock_as_collectible_maximum_when_roles_are_unknown(
         self,
@@ -583,7 +583,7 @@ class RunnerTests(unittest.TestCase):
         state = {"teams": {"7": {"distinct_types": [], "total_servings": 0}}}
         runner._print_collection_totals(state, {"detail": {}})
         self.assertIn(
-            "Tổng số quán: 3 -> tổng tối đa: chưa xác định (thiếu vai trò xe)", messages
+            "Spots: 3. Serving upper bound: unknown agent roles", messages
         )
 
     def test_daily_peak_requires_complete_server_history_and_ignores_predictions(self):
@@ -600,7 +600,7 @@ class RunnerTests(unittest.TestCase):
         runner.log = messages.append
         runner._print_collection_totals(self.server.state(), {"detail": {}})
         self.assertIn(
-            "Tổng số loại tối đa đã thu thập 1 ngày: chưa có đủ dữ liệu server",
+            "Highest daily distinct count: server history incomplete",
             messages,
         )
 

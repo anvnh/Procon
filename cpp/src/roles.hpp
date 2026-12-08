@@ -31,7 +31,7 @@ inline Json select_roles(const Game &g, int trials, int seed, double seconds) {
                         {central[i].second, central[j].second});
     }
     Json::Array records, best_types;
-    std::array<int, 5> best_key{};
+    std::array<long long, 5> best_key{};
     bool have_best = false;
     for (size_t ix = 0; ix < candidates.size(); ++ix) {
         if (ix && expired(end))
@@ -79,15 +79,16 @@ inline Json select_roles(const Game &g, int trials, int seed, double seconds) {
         // Never compare a truncated forecast with completed two-day forecasts.
         if (!completed && have_best)
             break;
-        int fresh = 0, fuel = 0;
+        int fresh = 0;
+        long long fuel = 0;
         for (const auto &t : projection.global_types)
             if (!g.global_types.count(t))
                 ++fresh;
         for (const auto &a : projection.agents)
             if (a.patrol)
                 fuel += a.fuel;
-        std::array<int, 5> key{fresh, daily, servings,
-                               -int(candidates[ix].size()), fuel};
+        std::array<long long, 5> key{fresh, daily, servings,
+                                     -int(candidates[ix].size()), fuel};
         records.emplace_back(Json::Object{
             {"tankers", tankers},
             {"two_day_projection_score", Json::Array{fresh, daily, servings}},

@@ -1,0 +1,3837 @@
+{
+  "schema_version": 1,
+  "artifact_root": "runtime/replays/stage36",
+  "base_commit": "7352fca556f082dace292bd9d0ed00624be1c35e",
+  "host": {
+    "platform": "Linux-7.3.4-300.fc45.x86_64-x86_64-with-glibc2.44",
+    "python": "3.15.2",
+    "compiler": "g++ (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)",
+    "cpu": "AMD Ryzen 5 7530U, six cores and twelve logical CPUs"
+  },
+  "solver_binaries_sha256": {
+    "stage35": "4ce5b18f4cd25d5698264a2e13940cc750c22cbd03c15be14096e607079b5ff0",
+    "stage36": "997803846282bcc1854c80b8bb00deeaf313ee21e7a665fbd8f3c21207cdfec4"
+  },
+  "settings": {
+    "seconds": 5,
+    "seed": 42,
+    "trials": 6,
+    "lookahead": 2,
+    "terminal_heuristic": "coverage",
+    "alns": {
+      "iterations": 400,
+      "workers": 4
+    },
+    "traffic": {
+      "profile": "recovery"
+    },
+    "http_timeout_seconds": 15,
+    "poll_seconds": 3,
+    "deadline_margin_seconds": 2
+  },
+  "tests": {
+    "baseline_passed": 87,
+    "stage36_passed": 114,
+    "log": "tests.log"
+  },
+  "practice": {
+    "before": {
+      "artifact": "baseline/matrix-A-1.json",
+      "score": [
+        32,
+        313,
+        389
+      ],
+      "valid": true,
+      "ceilings": {
+        "global_types": 32,
+        "daily_types": 320,
+        "servings": 1280
+      },
+      "daily_type_coverage_percent": 97.8125,
+      "identical_archived_action_days": 10,
+      "role_selection": "fixed archived roles",
+      "max_daily_native_seconds": 3.64877061,
+      "match_subprocess_wall_seconds": 22.809593589000542,
+      "days": [
+        {
+          "day": 1,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 32,
+            "servings": 45
+          },
+          "valid": true,
+          "native_seconds": 2.168520797,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "0cb718085d2ad5b7e53f9b79fd9cd791ac9d6c258462dcd521e5bcb783097e18"
+        },
+        {
+          "day": 2,
+          "score": {
+            "day_types": 31,
+            "new_match_types": 0,
+            "servings": 32
+          },
+          "valid": true,
+          "native_seconds": 2.533329621,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 4
+          },
+          "actions_sha256": "2241e8debd1a7061f27102ad8c113c7292373adfa86392201a135387cb715eac"
+        },
+        {
+          "day": 3,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 49
+          },
+          "valid": true,
+          "native_seconds": 2.257813073,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "568305dc149d7e05e5695498c47e2e6fe23adbc004809abc37824d066024001a"
+        },
+        {
+          "day": 4,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 35
+          },
+          "valid": true,
+          "native_seconds": 2.45491626,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "52eafde0ca17a77f41017248366d06a7cd4a13ab706594ed4a3c56512588a0f5"
+        },
+        {
+          "day": 5,
+          "score": {
+            "day_types": 31,
+            "new_match_types": 0,
+            "servings": 35
+          },
+          "valid": true,
+          "native_seconds": 2.420909572,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 4
+          },
+          "actions_sha256": "cd58a26e2e65564d7ae48c4bce88ab727468888be3fa7892b383185bdee83050"
+        },
+        {
+          "day": 6,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 38
+          },
+          "valid": true,
+          "native_seconds": 2.285120504,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "257f75c525a0ea622bbe7f97ac6da9b666008f4e587bf654dc452f0d9defcd3e"
+        },
+        {
+          "day": 7,
+          "score": {
+            "day_types": 29,
+            "new_match_types": 0,
+            "servings": 30
+          },
+          "valid": true,
+          "native_seconds": 3.64877061,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 6
+          },
+          "actions_sha256": "1c167ed2596452af653a673ac486420f7d50c5d90f64ce63f7bca5816c48c622"
+        },
+        {
+          "day": 8,
+          "score": {
+            "day_types": 30,
+            "new_match_types": 0,
+            "servings": 31
+          },
+          "valid": true,
+          "native_seconds": 2.8772410550000003,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 3
+          },
+          "actions_sha256": "1ba76565f0b057b34b79b6af2676636a2f066ea80faf57099547965a894cffd9"
+        },
+        {
+          "day": 9,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 49
+          },
+          "valid": true,
+          "native_seconds": 1.95631879,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "735094639fabdeab7db0de247fca751016ddb56dae228b1a05d7d3f74cdba780"
+        },
+        {
+          "day": 10,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 45
+          },
+          "valid": true,
+          "native_seconds": 0.174706141,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "8b93eaba61bbf855fcbf76d8f5f9b627e78e0eeb611b6c3b2d281030dc482bf7"
+        }
+      ],
+      "official_cumulative_response_time": null
+    },
+    "after": {
+      "artifact": "final-practice/matrix-A-1.json",
+      "score": [
+        32,
+        313,
+        389
+      ],
+      "valid": true,
+      "ceilings": {
+        "global_types": 32,
+        "daily_types": 320,
+        "servings": 1280
+      },
+      "daily_type_coverage_percent": 97.8125,
+      "identical_archived_action_days": 10,
+      "role_selection": "fixed archived roles",
+      "max_daily_native_seconds": 2.4675713690000003,
+      "match_subprocess_wall_seconds": 17.61459087500043,
+      "days": [
+        {
+          "day": 1,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 32,
+            "servings": 45
+          },
+          "valid": true,
+          "native_seconds": 1.628760454,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "0cb718085d2ad5b7e53f9b79fd9cd791ac9d6c258462dcd521e5bcb783097e18"
+        },
+        {
+          "day": 2,
+          "score": {
+            "day_types": 31,
+            "new_match_types": 0,
+            "servings": 32
+          },
+          "valid": true,
+          "native_seconds": 1.959662424,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 4
+          },
+          "actions_sha256": "2241e8debd1a7061f27102ad8c113c7292373adfa86392201a135387cb715eac"
+        },
+        {
+          "day": 3,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 49
+          },
+          "valid": true,
+          "native_seconds": 1.761224673,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "568305dc149d7e05e5695498c47e2e6fe23adbc004809abc37824d066024001a"
+        },
+        {
+          "day": 4,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 35
+          },
+          "valid": true,
+          "native_seconds": 1.808200356,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "52eafde0ca17a77f41017248366d06a7cd4a13ab706594ed4a3c56512588a0f5"
+        },
+        {
+          "day": 5,
+          "score": {
+            "day_types": 31,
+            "new_match_types": 0,
+            "servings": 35
+          },
+          "valid": true,
+          "native_seconds": 2.134598276,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 4
+          },
+          "actions_sha256": "cd58a26e2e65564d7ae48c4bce88ab727468888be3fa7892b383185bdee83050"
+        },
+        {
+          "day": 6,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 38
+          },
+          "valid": true,
+          "native_seconds": 2.061448477,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "257f75c525a0ea622bbe7f97ac6da9b666008f4e587bf654dc452f0d9defcd3e"
+        },
+        {
+          "day": 7,
+          "score": {
+            "day_types": 29,
+            "new_match_types": 0,
+            "servings": 30
+          },
+          "valid": true,
+          "native_seconds": 2.4675713690000003,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 6
+          },
+          "actions_sha256": "1c167ed2596452af653a673ac486420f7d50c5d90f64ce63f7bca5816c48c622"
+        },
+        {
+          "day": 8,
+          "score": {
+            "day_types": 30,
+            "new_match_types": 0,
+            "servings": 31
+          },
+          "valid": true,
+          "native_seconds": 2.111730764,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 3
+          },
+          "actions_sha256": "1ba76565f0b057b34b79b6af2676636a2f066ea80faf57099547965a894cffd9"
+        },
+        {
+          "day": 9,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 49
+          },
+          "valid": true,
+          "native_seconds": 1.560607824,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "735094639fabdeab7db0de247fca751016ddb56dae228b1a05d7d3f74cdba780"
+        },
+        {
+          "day": 10,
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 45
+          },
+          "valid": true,
+          "native_seconds": 0.096932435,
+          "effective_search_seconds": 5,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          },
+          "actions_sha256": "8b93eaba61bbf855fcbf76d8f5f9b627e78e0eeb611b6c3b2d281030dc482bf7"
+        }
+      ],
+      "official_cumulative_response_time": null
+    },
+    "previous_live_practice_timing_maxima": {
+      "solver_wall_seconds": 3.0854764449995855,
+      "state_retrieval_seconds": 7.241629395999553,
+      "submission_round_trip_seconds": 5.022634099999777,
+      "overhead_after_solver_seconds": 10.570304634000422,
+      "total_to_acknowledgement_seconds": 14.585040435998962
+    }
+  },
+  "synthetic": [
+    {
+      "case": "easy-v12",
+      "source": "synthetic",
+      "valid": true,
+      "score": [
+        16,
+        96,
+        435
+      ],
+      "ceilings": {
+        "global_types": 16,
+        "daily_types": 96,
+        "servings": 768
+      },
+      "daily_type_coverage_percent": 100.0,
+      "max_daily_subprocess_seconds": 5.031720386000416,
+      "role_selection": {
+        "reason": "selected by the C++ role planner",
+        "types": [
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0
+        ],
+        "subprocess_wall_seconds": 4.223740221999833,
+        "effective_search_seconds": 5,
+        "official_window_seconds": 30
+      },
+      "settings": {
+        "seconds": 5,
+        "seed": 42,
+        "trials": 6,
+        "lookahead": 2,
+        "terminal_heuristic": "coverage",
+        "alns": {
+          "iterations": 400,
+          "workers": 4
+        },
+        "traffic": {
+          "profile": "recovery"
+        }
+      },
+      "official_cumulative_response_time": null,
+      "dimensions": [
+        32,
+        32
+      ],
+      "parameters": {
+        "fuelLimits": 52,
+        "players": 4,
+        "busyThreshold": 2,
+        "jammedThreshold": 5
+      },
+      "spot_count": 32,
+      "stock_values": [
+        4
+      ],
+      "days": [
+        {
+          "day": 1,
+          "steps": 64,
+          "official_window_seconds": 30,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.031720386000416,
+          "native_seconds": 5.003058692,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "deadline",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 16,
+            "servings": 38
+          },
+          "actions_sha256": "6395a7b09e9aee98948104ab013cf552862a9d01152e8e748f2ff3c32aa0c7b6",
+          "next_road_mismatches": 3,
+          "next_road_counts": {
+            "smooth": 147,
+            "jam": 3
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 2,
+          "steps": 256,
+          "official_window_seconds": 30,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 4.414063107999937,
+          "native_seconds": 4.40564963,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "deadline",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 0,
+            "servings": 112
+          },
+          "actions_sha256": "a5c4104a7e068e9ed939abd7f9c9b05d7aa1399f1690c228ed0081189c0b32e4",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 146,
+            "jam": 3,
+            "congested": 1
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 3,
+          "steps": 64,
+          "official_window_seconds": 30,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.006444102999922,
+          "native_seconds": 5.000556486,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "deadline",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 0,
+            "servings": 44
+          },
+          "actions_sha256": "524b9c249138bd2db7e6f3a870154b9ed9768a232674e278cd38f2ab1460083b",
+          "next_road_mismatches": 3,
+          "next_road_counts": {
+            "smooth": 147,
+            "jam": 3
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 4,
+          "steps": 96,
+          "official_window_seconds": 30,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.00707549299932,
+          "native_seconds": 5.000360607,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "deadline",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 0,
+            "servings": 67
+          },
+          "actions_sha256": "4aaae3c3bffa33d649eee6c843d57ea34e9e01354ba9451959326e1e429d340f",
+          "next_road_mismatches": 3,
+          "next_road_counts": {
+            "smooth": 147,
+            "jam": 3
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 5,
+          "steps": 224,
+          "official_window_seconds": 30,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 4.312004440000237,
+          "native_seconds": 4.304652052,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "deadline",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 0,
+            "servings": 102
+          },
+          "actions_sha256": "dcb72f008275470f010e4e7ccb3ed08654abecb282c91eaa68030688ae5cf419",
+          "next_road_mismatches": 3,
+          "next_road_counts": {
+            "smooth": 144,
+            "congested": 3,
+            "jam": 3
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 6,
+          "steps": 128,
+          "official_window_seconds": 30,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.5901056769998831,
+          "native_seconds": 0.584089978,
+          "valid": true,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 0,
+            "servings": 72
+          },
+          "actions_sha256": "06e1f74fce58668a360b4a62f6cf13717f6b4992bbf383c729806c8c4c5fb1b1",
+          "next_road_mismatches": null,
+          "next_road_counts": null,
+          "next_daily_types_forecast": null,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        }
+      ],
+      "artifact": "final-synthetic/easy-v12.json",
+      "forecast_road_cell_day_errors": 12,
+      "forecast_next_daily_types_mae": 0.0,
+      "forecast_next_daily_types_observations": 5
+    },
+    {
+      "case": "medium-v12",
+      "source": "synthetic",
+      "valid": true,
+      "score": [
+        20,
+        127,
+        167
+      ],
+      "ceilings": {
+        "global_types": 20,
+        "daily_types": 140,
+        "servings": 420
+      },
+      "daily_type_coverage_percent": 90.71428571428571,
+      "max_daily_subprocess_seconds": 0.7470608479998191,
+      "role_selection": {
+        "reason": "selected by the C++ role planner",
+        "types": [
+          1,
+          0,
+          0,
+          0
+        ],
+        "subprocess_wall_seconds": 0.11158940299992537,
+        "effective_search_seconds": 5,
+        "official_window_seconds": 45
+      },
+      "settings": {
+        "seconds": 5,
+        "seed": 42,
+        "trials": 6,
+        "lookahead": 2,
+        "terminal_heuristic": "coverage",
+        "alns": {
+          "iterations": 400,
+          "workers": 4
+        },
+        "traffic": {
+          "profile": "recovery"
+        }
+      },
+      "official_cumulative_response_time": null,
+      "dimensions": [
+        20,
+        20
+      ],
+      "parameters": {
+        "fuelLimits": 33,
+        "players": 6,
+        "busyThreshold": 1,
+        "jammedThreshold": 4
+      },
+      "spot_count": 20,
+      "stock_values": [
+        5
+      ],
+      "days": [
+        {
+          "day": 1,
+          "steps": 40,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.5542118309995203,
+          "native_seconds": 0.550677481,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "no_candidates"
+          },
+          "score": {
+            "day_types": 13,
+            "new_match_types": 13,
+            "servings": 13
+          },
+          "actions_sha256": "c75052b3a25ce2dd01d238a3f6d0f3019de67b2c62c2aee0c2634e5784582eac",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 20,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 2,
+          "steps": 160,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.39049707899994246,
+          "native_seconds": 0.386796113,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 20,
+            "new_match_types": 7,
+            "servings": 29
+          },
+          "actions_sha256": "b806515013e825f309b1ef9055b4717dad72dfdadbf67185ae48733074cec568",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 17,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 3,
+          "steps": 40,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.40703104400017764,
+          "native_seconds": 0.403813869,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "score": {
+            "day_types": 17,
+            "new_match_types": 0,
+            "servings": 17
+          },
+          "actions_sha256": "3794dfc6ccc116a18572c1ead40d74555a0f9c716af89febe5e2326c7cdbae33",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 18,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 3
+          }
+        },
+        {
+          "day": 4,
+          "steps": 60,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.5090235869993194,
+          "native_seconds": 0.505453037,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 20,
+            "new_match_types": 0,
+            "servings": 20
+          },
+          "actions_sha256": "f7b3c13a26adf2773d638d1c0079a96b82e7feac97189709616710e9d6c318aa",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 20,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 5,
+          "steps": 140,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.7470608479998191,
+          "native_seconds": 0.743302153,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 20,
+            "new_match_types": 0,
+            "servings": 40
+          },
+          "actions_sha256": "888767e2aac1436ba177e5abacb831b91f1f829a640cece28e62134cb0f3190c",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 31,
+            "congested": 1,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 20,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 6,
+          "steps": 80,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.2850640910000948,
+          "native_seconds": 0.281576097,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 20,
+            "new_match_types": 0,
+            "servings": 28
+          },
+          "actions_sha256": "3b9d512f2e81d9a73bc3217beb08643ad930dcadc45ccf16df0cfb09592c7878",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 17,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 7,
+          "steps": 50,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.09468903699962539,
+          "native_seconds": 0.090991508,
+          "valid": true,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "score": {
+            "day_types": 17,
+            "new_match_types": 0,
+            "servings": 20
+          },
+          "actions_sha256": "5fc42312ab3d95de9d4e11169422fac60c64df80d7dc8eb9ba7ba6c71f7147a7",
+          "next_road_mismatches": null,
+          "next_road_counts": null,
+          "next_daily_types_forecast": null,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 4
+          }
+        }
+      ],
+      "artifact": "final-synthetic/medium-v12.json",
+      "forecast_road_cell_day_errors": 25,
+      "forecast_next_daily_types_mae": 0.3333333333333333,
+      "forecast_next_daily_types_observations": 6
+    },
+    {
+      "case": "hard-v12",
+      "source": "synthetic",
+      "valid": true,
+      "score": [
+        24,
+        192,
+        427
+      ],
+      "ceilings": {
+        "global_types": 24,
+        "daily_types": 192,
+        "servings": 832
+      },
+      "daily_type_coverage_percent": 100.0,
+      "max_daily_subprocess_seconds": 2.415884175999963,
+      "role_selection": {
+        "reason": "selected by the C++ role planner",
+        "types": [
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "subprocess_wall_seconds": 2.0032762490000096,
+        "effective_search_seconds": 5,
+        "official_window_seconds": 45
+      },
+      "settings": {
+        "seconds": 5,
+        "seed": 42,
+        "trials": 6,
+        "lookahead": 2,
+        "terminal_heuristic": "coverage",
+        "alns": {
+          "iterations": 400,
+          "workers": 4
+        },
+        "traffic": {
+          "profile": "recovery"
+        }
+      },
+      "official_cumulative_response_time": null,
+      "dimensions": [
+        26,
+        26
+      ],
+      "parameters": {
+        "fuelLimits": 67,
+        "players": 8,
+        "busyThreshold": 3,
+        "jammedThreshold": 6
+      },
+      "spot_count": 26,
+      "stock_values": [
+        5
+      ],
+      "days": [
+        {
+          "day": 1,
+          "steps": 52,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 1.969712977999734,
+          "native_seconds": 1.965403625,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 24,
+            "new_match_types": 24,
+            "servings": 26
+          },
+          "actions_sha256": "4540fb2723cad411b536b204bcbe23f7aba2b27f738f05ec12b5e320fefc9b24",
+          "next_road_mismatches": 7,
+          "next_road_counts": {
+            "smooth": 210,
+            "jam": 7
+          },
+          "next_daily_types_forecast": 24,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 2,
+          "steps": 208,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.140931644000375,
+          "native_seconds": 2.134593447,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 24,
+            "new_match_types": 0,
+            "servings": 70
+          },
+          "actions_sha256": "f81fefc7c04caf7b55ec9e8e8b84b75754d0f5126a3560d5620402edc8676c63",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 210,
+            "jam": 7
+          },
+          "next_daily_types_forecast": 24,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 3,
+          "steps": 52,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.1257882700001574,
+          "native_seconds": 2.120182394,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 24,
+            "new_match_types": 0,
+            "servings": 33
+          },
+          "actions_sha256": "cce6e291d313dcd93b0da5537c5a4946f3fb683299ddf96ebf9b3172c5d3a298",
+          "next_road_mismatches": 7,
+          "next_road_counts": {
+            "smooth": 210,
+            "jam": 7
+          },
+          "next_daily_types_forecast": 24,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 4,
+          "steps": 78,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.2262386669999614,
+          "native_seconds": 2.221298565,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 24,
+            "new_match_types": 0,
+            "servings": 33
+          },
+          "actions_sha256": "619f930b2455bbba39384a26cba9b011f903dd2d53a49fe4e11db02225a64668",
+          "next_road_mismatches": 7,
+          "next_road_counts": {
+            "smooth": 210,
+            "jam": 7
+          },
+          "next_daily_types_forecast": 24,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 5,
+          "steps": 182,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.3095492269994793,
+          "native_seconds": 2.303314055,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 24,
+            "new_match_types": 0,
+            "servings": 83
+          },
+          "actions_sha256": "59f69eb14a4de633640e668f943e4131a27621f5f8471acd0b67e319aabcd73b",
+          "next_road_mismatches": 7,
+          "next_road_counts": {
+            "smooth": 210,
+            "jam": 7
+          },
+          "next_daily_types_forecast": 24,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 6,
+          "steps": 104,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 1.8673227839999527,
+          "native_seconds": 1.862129216,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 24,
+            "new_match_types": 0,
+            "servings": 61
+          },
+          "actions_sha256": "335018caafd9161b5f7e238eff4eb801371138c106ac7a27175d67730c7e134e",
+          "next_road_mismatches": 7,
+          "next_road_counts": {
+            "smooth": 210,
+            "jam": 7
+          },
+          "next_daily_types_forecast": 24,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 7,
+          "steps": 65,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.415884175999963,
+          "native_seconds": 2.411346222,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 24,
+            "new_match_types": 0,
+            "servings": 28
+          },
+          "actions_sha256": "064598ef54ee41635f7623cef358998ae4e00b823cc9824d8627981b462c7b6c",
+          "next_road_mismatches": 7,
+          "next_road_counts": {
+            "smooth": 210,
+            "jam": 7
+          },
+          "next_daily_types_forecast": 24,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 8,
+          "steps": 208,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.5242143699997541,
+          "native_seconds": 0.518935439,
+          "valid": true,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 24,
+            "new_match_types": 0,
+            "servings": 93
+          },
+          "actions_sha256": "bb3b9fa0d1c455c27ec1b0e09ea66239e134b5b4989d0c85b555771a8e20bf25",
+          "next_road_mismatches": null,
+          "next_road_counts": null,
+          "next_daily_types_forecast": null,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        }
+      ],
+      "artifact": "final-synthetic/hard-v12.json",
+      "forecast_road_cell_day_errors": 42,
+      "forecast_next_daily_types_mae": 0.0,
+      "forecast_next_daily_types_observations": 7
+    },
+    {
+      "case": "very-hard-v12",
+      "source": "synthetic",
+      "valid": true,
+      "score": [
+        32,
+        310,
+        549
+      ],
+      "ceilings": {
+        "global_types": 32,
+        "daily_types": 320,
+        "servings": 1280
+      },
+      "daily_type_coverage_percent": 96.875,
+      "max_daily_subprocess_seconds": 4.621736086000055,
+      "role_selection": {
+        "reason": "selected by the C++ role planner",
+        "types": [
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "subprocess_wall_seconds": 3.114452621000055,
+        "effective_search_seconds": 5,
+        "official_window_seconds": 45
+      },
+      "settings": {
+        "seconds": 5,
+        "seed": 42,
+        "trials": 6,
+        "lookahead": 2,
+        "terminal_heuristic": "coverage",
+        "alns": {
+          "iterations": 400,
+          "workers": 4
+        },
+        "traffic": {
+          "profile": "recovery"
+        }
+      },
+      "official_cumulative_response_time": null,
+      "dimensions": [
+        32,
+        32
+      ],
+      "parameters": {
+        "fuelLimits": 112,
+        "players": 10,
+        "busyThreshold": 2,
+        "jammedThreshold": 7
+      },
+      "spot_count": 32,
+      "stock_values": [
+        5
+      ],
+      "days": [
+        {
+          "day": 1,
+          "steps": 64,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.281518201999461,
+          "native_seconds": 2.276070254,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "no_candidates"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 26,
+            "servings": 26
+          },
+          "actions_sha256": "1d460dbf675566d835911e0f32c4065997cb15105574c8c65a89712ce181c883",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "congested": 9
+          },
+          "next_daily_types_forecast": 32,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 2,
+          "steps": 256,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.6568785999998,
+          "native_seconds": 2.650136032,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 32,
+            "new_match_types": 6,
+            "servings": 77
+          },
+          "actions_sha256": "8eb7d9455a00f9e276d1ee5e39a5ac416c13fe92df6b75500d6fffac7b7fa8ff",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 29,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 3,
+          "steps": 64,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 4.129347203999714,
+          "native_seconds": 4.12327146,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "score": {
+            "day_types": 30,
+            "new_match_types": 0,
+            "servings": 30
+          },
+          "actions_sha256": "0683ea46e52709ba2d3063c9c5c52ed0ccde4b91532c89bac120568581a75c2e",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 32,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 1
+          }
+        },
+        {
+          "day": 4,
+          "steps": 96,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 4.22031577800044,
+          "native_seconds": 4.214728957,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 40
+          },
+          "actions_sha256": "904f39c4110d9a04115b9c82456e72a3554348b71b9750140017f9ccbb5910e8",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 32,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 5,
+          "steps": 224,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 3.9140393640000184,
+          "native_seconds": 3.906978496,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 94
+          },
+          "actions_sha256": "f2c285c8730e4526fbaade5a2a835074c2580154e568e88e8082c8ebd811c13f",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 32,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 6,
+          "steps": 128,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.52060711500053,
+          "native_seconds": 2.511837846,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 50
+          },
+          "actions_sha256": "87e370a4fc260a4a2b8c16ac71b55418213d77d0356ae5e77eba3a2ee0bf94d5",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 31,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 7,
+          "steps": 80,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 4.276887199000157,
+          "native_seconds": 4.271387292,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 36
+          },
+          "actions_sha256": "289c68ee12a6f617702e9c1050bd6e1180ac75f9239df1cf3ff37ff1a899f1c2",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 32,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 8,
+          "steps": 256,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 4.621736086000055,
+          "native_seconds": 4.614518502,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 105
+          },
+          "actions_sha256": "e71a6a15e9d33fe2c0a5aa6ed9533c641266cbec4f6264951288767fb012f984",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 32,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 9,
+          "steps": 176,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 2.270463184999244,
+          "native_seconds": 2.262464278,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 32,
+            "new_match_types": 0,
+            "servings": 61
+          },
+          "actions_sha256": "1283ddc4c1acad856470c419a763b33f9a877565720175ea55758122fca3d8b8",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 127,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 28,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 10,
+          "steps": 64,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.20003188500049873,
+          "native_seconds": 0.194481234,
+          "valid": true,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "score": {
+            "day_types": 30,
+            "new_match_types": 0,
+            "servings": 30
+          },
+          "actions_sha256": "a7097ad625d2c70a184b3b4d686ce1f5c21a2a1b05baf951928062f0186e6c21",
+          "next_road_mismatches": null,
+          "next_road_counts": null,
+          "next_daily_types_forecast": null,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 1
+          }
+        }
+      ],
+      "artifact": "final-synthetic/very-hard-v12.json",
+      "forecast_road_cell_day_errors": 81,
+      "forecast_next_daily_types_mae": 0.4444444444444444,
+      "forecast_next_daily_types_observations": 9
+    },
+    {
+      "case": "medium-v3",
+      "source": "synthetic",
+      "valid": true,
+      "score": [
+        18,
+        126,
+        318
+      ],
+      "ceilings": {
+        "global_types": 18,
+        "daily_types": 126,
+        "servings": 672
+      },
+      "daily_type_coverage_percent": 100.0,
+      "max_daily_subprocess_seconds": 1.2542097420000573,
+      "role_selection": {
+        "reason": "selected by the C++ role planner",
+        "types": [
+          0,
+          0,
+          0,
+          1,
+          0
+        ],
+        "subprocess_wall_seconds": 0.9176511899995603,
+        "effective_search_seconds": 5,
+        "official_window_seconds": 90
+      },
+      "settings": {
+        "seconds": 5,
+        "seed": 42,
+        "trials": 6,
+        "lookahead": 2,
+        "terminal_heuristic": "coverage",
+        "alns": {
+          "iterations": 400,
+          "workers": 4
+        },
+        "traffic": {
+          "profile": "recovery"
+        }
+      },
+      "official_cumulative_response_time": null,
+      "dimensions": [
+        24,
+        24
+      ],
+      "parameters": {
+        "fuelLimits": 43,
+        "players": 1,
+        "busyThreshold": 4,
+        "jammedThreshold": 9
+      },
+      "spot_count": 24,
+      "stock_values": [
+        5
+      ],
+      "days": [
+        {
+          "day": 1,
+          "steps": 48,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.7249667340001906,
+          "native_seconds": 0.721239247,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 18,
+            "new_match_types": 18,
+            "servings": 22
+          },
+          "actions_sha256": "216a8666d97611c1ddc1ba370242ae131131737091b728049cbf8edd0773b815",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 60
+          },
+          "next_daily_types_forecast": 18,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 2,
+          "steps": 192,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.9789696279995042,
+          "native_seconds": 0.973820562,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 18,
+            "new_match_types": 0,
+            "servings": 77
+          },
+          "actions_sha256": "4756c5111d722dae2e3664428d978430d0594fb4483121074939bc43fd5e9efe",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 57,
+            "congested": 3
+          },
+          "next_daily_types_forecast": 18,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 3,
+          "steps": 48,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.8167791189998752,
+          "native_seconds": 0.812814646,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 18,
+            "new_match_types": 0,
+            "servings": 26
+          },
+          "actions_sha256": "cf4df4c1044e2a5b84066d42844700b0410962a5456769d63b7157659d88c0ce",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 57,
+            "congested": 3
+          },
+          "next_daily_types_forecast": 18,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 4,
+          "steps": 72,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 1.2542097420000573,
+          "native_seconds": 1.249691015,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 18,
+            "new_match_types": 0,
+            "servings": 36
+          },
+          "actions_sha256": "a36659726a33f78edc1172f1bc0f0a7120bbe6712757255cf5061f0d7beafc91",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 60
+          },
+          "next_daily_types_forecast": 18,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 5,
+          "steps": 168,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 1.084691871999894,
+          "native_seconds": 1.079280492,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 18,
+            "new_match_types": 0,
+            "servings": 75
+          },
+          "actions_sha256": "a7131349a74a1d24c0da08b49ccd4a3be69b7d502ad3e76530b98516c4941722",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 57,
+            "congested": 3
+          },
+          "next_daily_types_forecast": 18,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 6,
+          "steps": 96,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.6121569910001199,
+          "native_seconds": 0.607829754,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 18,
+            "new_match_types": 0,
+            "servings": 46
+          },
+          "actions_sha256": "5a439c05d4019e4f8066370c7319c63a2360dff031de7de8f5044d4538bee7a0",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 55,
+            "jam": 1,
+            "congested": 4
+          },
+          "next_daily_types_forecast": 18,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 7,
+          "steps": 60,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.10429480299990246,
+          "native_seconds": 0.100117299,
+          "valid": true,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 18,
+            "new_match_types": 0,
+            "servings": 36
+          },
+          "actions_sha256": "76a4c45a72789cf5c875ec62a315949756e72cfb5d8df06c0d73c955860d510f",
+          "next_road_mismatches": null,
+          "next_road_counts": null,
+          "next_daily_types_forecast": null,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        }
+      ],
+      "artifact": "final-synthetic/medium-v3.json",
+      "forecast_road_cell_day_errors": 0,
+      "forecast_next_daily_types_mae": 0.0,
+      "forecast_next_daily_types_observations": 6
+    },
+    {
+      "case": "hard-v3",
+      "source": "synthetic",
+      "valid": true,
+      "score": [
+        26,
+        208,
+        854
+      ],
+      "ceilings": {
+        "global_types": 26,
+        "daily_types": 208,
+        "servings": 1536
+      },
+      "daily_type_coverage_percent": 100.0,
+      "max_daily_subprocess_seconds": 5.01294033799968,
+      "role_selection": {
+        "reason": "selected by the C++ role planner",
+        "types": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ],
+        "subprocess_wall_seconds": 1.874772355999994,
+        "effective_search_seconds": 5,
+        "official_window_seconds": 120
+      },
+      "settings": {
+        "seconds": 5,
+        "seed": 42,
+        "trials": 6,
+        "lookahead": 2,
+        "terminal_heuristic": "coverage",
+        "alns": {
+          "iterations": 400,
+          "workers": 4
+        },
+        "traffic": {
+          "profile": "recovery"
+        }
+      },
+      "official_cumulative_response_time": null,
+      "dimensions": [
+        32,
+        32
+      ],
+      "parameters": {
+        "fuelLimits": 193,
+        "players": 10,
+        "busyThreshold": 5,
+        "jammedThreshold": 11
+      },
+      "spot_count": 32,
+      "stock_values": [
+        7
+      ],
+      "days": [
+        {
+          "day": 1,
+          "steps": 64,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.006556475000252,
+          "native_seconds": 5.000350147,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "deadline",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 26,
+            "servings": 51
+          },
+          "actions_sha256": "820531c4982f4ec859e873467e533012e3bb1558dcf4343c854b3db77a928158",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 266,
+            "congested": 9
+          },
+          "next_daily_types_forecast": 26,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 2,
+          "steps": 256,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.008624662999864,
+          "native_seconds": 5.000741304,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "deadline",
+            "lookahead": "horizon_completed",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 0,
+            "servings": 170
+          },
+          "actions_sha256": "e83c96817d442bccbcf0bca3ac2e2d804eb70d0cb1138a5e8a48d0b71f02855b",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 266,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 26,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 3,
+          "steps": 64,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.01294033799968,
+          "native_seconds": 5.000348032,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "deadline",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 0,
+            "servings": 58
+          },
+          "actions_sha256": "98736c705ba8124e7e79e06e370bbb72d0ca25081ea62260acef3b41ef2ceea0",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 266,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 26,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 4,
+          "steps": 96,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.007363716999862,
+          "native_seconds": 5.000474141,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "deadline",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 0,
+            "servings": 80
+          },
+          "actions_sha256": "204855aa788d0352c2472988acf86736cb2fc67c09efb74ff86a578d7863395d",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 266,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 26,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 5,
+          "steps": 224,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.008883681000043,
+          "native_seconds": 5.00061138,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "deadline",
+            "lookahead": "deadline",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 0,
+            "servings": 152
+          },
+          "actions_sha256": "83206f6c87684bfedcf700c854edefc69d8612c7232247e83d3a38cac241610d",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 266,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 26,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 6,
+          "steps": 128,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 4.661813376000282,
+          "native_seconds": 4.655265976,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "deadline",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 0,
+            "servings": 102
+          },
+          "actions_sha256": "83d11b1bcf685d9b9e2d0efe9b918a3b09f2921052683bfbdb7476a1803d811c",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 266,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 26,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 7,
+          "steps": 80,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 5.0069346779991974,
+          "native_seconds": 5.000406503,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "deadline",
+            "alns": "deadline",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "insufficient_time"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 0,
+            "servings": 69
+          },
+          "actions_sha256": "a619798cea260964f1b877029defbad9dcdeee8cefa9a712a4e37143da697dd1",
+          "next_road_mismatches": 9,
+          "next_road_counts": {
+            "smooth": 266,
+            "jam": 9
+          },
+          "next_daily_types_forecast": 26,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 8,
+          "steps": 256,
+          "official_window_seconds": 60,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.6566387940001732,
+          "native_seconds": 0.648521543,
+          "valid": true,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 26,
+            "new_match_types": 0,
+            "servings": 172
+          },
+          "actions_sha256": "496556d65cce9826ca9f56603cd805840f1ab4f6f99c8fac97bb5d5f9b2dbaa7",
+          "next_road_mismatches": null,
+          "next_road_counts": null,
+          "next_daily_types_forecast": null,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        }
+      ],
+      "artifact": "final-synthetic/hard-v3.json",
+      "forecast_road_cell_day_errors": 63,
+      "forecast_next_daily_types_mae": 0.0,
+      "forecast_next_daily_types_observations": 7
+    },
+    {
+      "case": "medium-v12-live-variant",
+      "source": "synthetic",
+      "valid": true,
+      "score": [
+        16,
+        107,
+        153
+      ],
+      "ceilings": {
+        "global_types": 16,
+        "daily_types": 112,
+        "servings": 420
+      },
+      "daily_type_coverage_percent": 95.53571428571429,
+      "max_daily_subprocess_seconds": 0.6267389559998264,
+      "role_selection": {
+        "reason": "selected by the C++ role planner",
+        "types": [
+          0,
+          0,
+          1,
+          0
+        ],
+        "subprocess_wall_seconds": 0.11730937399988761,
+        "effective_search_seconds": 5,
+        "official_window_seconds": 45
+      },
+      "settings": {
+        "seconds": 5,
+        "seed": 42,
+        "trials": 6,
+        "lookahead": 2,
+        "terminal_heuristic": "coverage",
+        "alns": {
+          "iterations": 400,
+          "workers": 4
+        },
+        "traffic": {
+          "profile": "recovery"
+        }
+      },
+      "official_cumulative_response_time": null,
+      "dimensions": [
+        20,
+        20
+      ],
+      "parameters": {
+        "fuelLimits": 33,
+        "players": 6,
+        "busyThreshold": 1,
+        "jammedThreshold": 4
+      },
+      "spot_count": 20,
+      "stock_values": [
+        4
+      ],
+      "days": [
+        {
+          "day": 1,
+          "steps": 40,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.34109314899978926,
+          "native_seconds": 0.337103789,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "no_candidates"
+          },
+          "score": {
+            "day_types": 13,
+            "new_match_types": 13,
+            "servings": 15
+          },
+          "actions_sha256": "dcf6d759e1fab6757db6d671a3352d6d075171cf288ca3805efd61e253979198",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 2,
+          "steps": 160,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.4649806509996779,
+          "native_seconds": 0.460571921,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 3,
+            "servings": 27
+          },
+          "actions_sha256": "11cc6edd8ca3f0a1bdd24c87c4cf6bfd01fd66de6bc8e1b7524f331d319f497f",
+          "next_road_mismatches": 0,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 15,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 3,
+          "steps": 40,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.40904512999986764,
+          "native_seconds": 0.405622598,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "score": {
+            "day_types": 15,
+            "new_match_types": 0,
+            "servings": 16
+          },
+          "actions_sha256": "5bf403aeb4adc0cc563620889fa1613c7e48b9aba0cd19b7b9a432b3cf9953b9",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 600,
+            "alns_iterations_by_worker": [
+              600,
+              600,
+              600,
+              600
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 3
+          }
+        },
+        {
+          "day": 4,
+          "steps": 60,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.48794836299930466,
+          "native_seconds": 0.484444829,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 0,
+            "servings": 21
+          },
+          "actions_sha256": "c68cd3907bc6fdf282c887e9d127a5c230afc29829bfa4845f329a5240b589b5",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 5,
+          "steps": 140,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.6267389559998264,
+          "native_seconds": 0.623050974,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 0,
+            "servings": 40
+          },
+          "actions_sha256": "6cda5847b92e0ea037d7c0c8b66a89d9a2d1ddd943dc99848e420f0a841190bc",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 16,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 6,
+          "steps": 80,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.270698313000139,
+          "native_seconds": 0.267414634,
+          "valid": true,
+          "termination": {
+            "layout": null,
+            "lookahead_generation": "layout_limits",
+            "lookahead": "horizon_completed",
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": null,
+            "recovery": "full_coverage"
+          },
+          "score": {
+            "day_types": 16,
+            "new_match_types": 0,
+            "servings": 17
+          },
+          "actions_sha256": "72617c9f349ec2913ff1f74e2f29c10725c0df95cc5ab13ef784f9e1f7ca6392",
+          "next_road_mismatches": 5,
+          "next_road_counts": {
+            "smooth": 32,
+            "jam": 5
+          },
+          "next_daily_types_forecast": 15,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 0
+          }
+        },
+        {
+          "day": 7,
+          "steps": 50,
+          "official_window_seconds": 45,
+          "effective_search_seconds": 5,
+          "subprocess_wall_seconds": 0.04821536999952514,
+          "native_seconds": 0.04469737,
+          "valid": true,
+          "termination": {
+            "layout": "layout_limits",
+            "lookahead_generation": null,
+            "lookahead": null,
+            "alns": "forecast_limit",
+            "workers": [
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit",
+              "iteration_limit"
+            ],
+            "recovery_generation": "search_limits",
+            "recovery": "candidate_pool_exhausted"
+          },
+          "score": {
+            "day_types": 15,
+            "new_match_types": 0,
+            "servings": 17
+          },
+          "actions_sha256": "bad959a2afa31e656e72663d889ef9fc5305a081b539271a3919d05030976f01",
+          "next_road_mismatches": null,
+          "next_road_counts": null,
+          "next_daily_types_forecast": null,
+          "search_counts": {
+            "alns_iteration_limit_per_worker": 400,
+            "alns_iterations_by_worker": [
+              400,
+              400,
+              400,
+              400
+            ],
+            "alns_simulator_rejections": 0,
+            "recovery_finalists_checked": 3
+          }
+        }
+      ],
+      "artifact": "final-synthetic/medium-v12-live-variant.json",
+      "forecast_road_cell_day_errors": 25,
+      "forecast_next_daily_types_mae": 0.0,
+      "forecast_next_daily_types_observations": 6
+    }
+  ],
+  "archived_api_shapes": {
+    "capture_sets_with_opponents": 3,
+    "daily_samples_with_opponents": 26,
+    "opponent_entries": 1516,
+    "opponent_agents": 6604,
+    "players_values": [
+      58,
+      59,
+      61
+    ],
+    "opponent_team_shapes": {
+      "agents,id": 1516
+    },
+    "opponent_agent_shapes": {
+      "kind,pos": 6604
+    },
+    "opponent_state_agent_fuel_types": {
+      "int": 759,
+      "NoneType": 1
+    },
+    "road_entry_shapes": {
+      "pos,status": 8670
+    },
+    "acknowledgement_shapes": {
+      "day,ok": 26
+    },
+    "result_detail_shapes": {
+      "cumulative_daily_types,cumulative_response_time,days_submitted,distinct_types,missed_selection,total_servings": 178
+    },
+    "opponent_counts_match_players": true
+  },
+  "synthetic_validated_days": 53,
+  "short_deadline_probes": [
+    {
+      "effective_search_seconds": 1e-06,
+      "valid": true,
+      "score": {
+        "day_types": 0,
+        "new_match_types": 0,
+        "servings": 0
+      },
+      "termination": {
+        "layout": null,
+        "lookahead_generation": "deadline",
+        "lookahead": "deadline",
+        "alns": "insufficient_time",
+        "workers": [],
+        "recovery_generation": null,
+        "recovery": "insufficient_time"
+      },
+      "search_counts": {
+        "alns_iteration_limit_per_worker": null,
+        "alns_iterations_by_worker": [],
+        "alns_simulator_rejections": 0,
+        "recovery_finalists_checked": 0
+      },
+      "native_seconds": 0.000306578
+    },
+    {
+      "effective_search_seconds": 0.015,
+      "valid": true,
+      "score": {
+        "day_types": 2,
+        "new_match_types": 2,
+        "servings": 2
+      },
+      "termination": {
+        "layout": null,
+        "lookahead_generation": "deadline",
+        "lookahead": "deadline",
+        "alns": "deadline",
+        "workers": [
+          "deadline",
+          "deadline",
+          "deadline",
+          "deadline"
+        ],
+        "recovery_generation": null,
+        "recovery": "insufficient_time"
+      },
+      "search_counts": {
+        "alns_iteration_limit_per_worker": 600,
+        "alns_iterations_by_worker": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "alns_simulator_rejections": 0,
+        "recovery_finalists_checked": 0
+      },
+      "native_seconds": 0.029240394
+    },
+    {
+      "effective_search_seconds": 0.2,
+      "valid": true,
+      "score": {
+        "day_types": 26,
+        "new_match_types": 26,
+        "servings": 39
+      },
+      "termination": {
+        "layout": null,
+        "lookahead_generation": "deadline",
+        "lookahead": "deadline",
+        "alns": "deadline",
+        "workers": [
+          "deadline",
+          "deadline",
+          "deadline",
+          "deadline"
+        ],
+        "recovery_generation": null,
+        "recovery": "insufficient_time"
+      },
+      "search_counts": {
+        "alns_iteration_limit_per_worker": 600,
+        "alns_iterations_by_worker": [
+          72,
+          25,
+          47,
+          48
+        ],
+        "alns_simulator_rejections": 0,
+        "recovery_finalists_checked": 0
+      },
+      "native_seconds": 0.200129961
+    }
+  ]
+}

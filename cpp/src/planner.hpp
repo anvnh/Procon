@@ -338,7 +338,7 @@ candidate(const Game &g, const PatrolState &state, const Routes &routes,
         int fuel_spent = state.fuel - first.fuel;
         if (second)
             fuel_spent += g.capacity - fuel;
-        // Chi han che an suat trung khi xang con lai duoi muc du tru an toan
+        // Limit repeat servings when the remaining fuel is below the safe reserve.
         if (g.day < g.days && fresh_global == 0 && fresh_day == 0) {
             if (fuel < safe_reserve && (fuel_spent > 2 || elapsed > 4))
                 return;
@@ -790,15 +790,17 @@ inline DayPlan search_day(const Game &g, const Grid &grid, int trials, int seed,
         auto actions =
             run_layout(g, grid, layouts[layout], anchors,
                        int(unsigned(seed) + unsigned(run) * 1021U), end, focus);
-        auto sim = simulate(g, grid, actions);
-        auto sc = sim.strategic_score(g);
+        auto sim = simulate_layout(g, grid, actions);
+        if (!sim)
+            return;
+        auto sc = sim->strategic_score(g);
         ++tried;
         if (alternatives && alternatives->size() < 96 && !expired(end))
-            alternatives->push_back({actions, sim});
+            alternatives->push_back({actions, *sim});
         if (sc > best_score) {
             best_score = sc;
             best = std::move(actions);
-            best_sim = std::move(sim);
+            best_sim = std::move(*sim);
             best_layout = layout;
         }
     };

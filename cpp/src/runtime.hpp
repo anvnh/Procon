@@ -90,9 +90,10 @@ inline Json timing(const Json &request) {
                     (now - finite_number(request.at("observed_at"), "observed_at"));
     } else if (!is_null(optional(request, "ends_at"))) {
         const auto &clock = request.at("clock");
+        // HTTP Date has one-second resolution. Use the upper end of that second.
         double server_now = is_null(optional(clock, "server_timestamp"))
                                 ? finite_number(clock.at("wall_time"), "wall_time")
-                                : finite_number(clock.at("server_timestamp"), "server_timestamp") +
+                                : finite_number(clock.at("server_timestamp"), "server_timestamp") + 1.0 +
                                   now - finite_number(clock.at("observed_at"), "clock.observed_at");
         remaining = finite_number(request.at("ends_at"), "endsAt") - server_now;
     }
@@ -135,9 +136,11 @@ inline Json neutral_agents(const Json &game, const Json &commands) {
     }
     return agents;
 }
-inline Json official_plan(const Json &game, const Json &plan, const Json &game_id) {
-    int day = nonnegative(game.at("day"), "day", 1);
-    plan.at("official_actions").array();
-    return Json::Object{{"game_id", game_id}, {"day", day - 1}, {"actions", plan.at("official_actions")}};
+inline Json official_plan(const Game &game, const Json &plan, const Json &game_id) {
+    Grid grid(game);
+    const auto &matrix = plan.at("official_actions");
+    const auto actions = parse_official_actions(game, grid, matrix);
+    simulate(game, grid, actions);
+    return Json::Object{{"game_id", game_id}, {"day", game.day - 1}, {"actions", matrix}};
 }
 } // namespace hexudon

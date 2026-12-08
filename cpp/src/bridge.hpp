@@ -101,10 +101,10 @@ inline Json normalize_official(const Json &config, const Json &day,
         {"day_steps", schedule},
         {"road_conditions", roads}, {"seen_global", strings(seen)},
         {"collected_day_types", Json::Array{}}};
-    if (config.contains("busyThreshold") && config.contains("jammedThreshold"))
-        game["traffic_thresholds"] = Json::Object{
-            {"busy", config.at("busyThreshold")}, {"jam", config.at("jammedThreshold")},
-            {"teams", config.contains("players") ? config.at("players") : Json(1)}};
+    const int teams = nonnegative(config.at("players"), "players", 1);
+    const int busy = nonnegative(config.at("busyThreshold"), "busyThreshold");
+    const int jam = nonnegative(config.at("jammedThreshold"), "jammedThreshold", busy);
+    game["traffic_thresholds"] = Json::Object{{"busy", busy}, {"jam", jam}, {"teams", teams}};
     return game;
 }
 inline bool has_unknown_roles(const Json &game) {

@@ -49,12 +49,14 @@ def normalize_official(
     )
 
 
-def official_plan(game: dict, plan: dict, game_id: str, *, binary=None) -> dict:
+def official_plan(game: dict, plan: dict, game_id: str, *, binary=None, timeout=5.0) -> dict:
     from .native_bridge import request_native
 
     return request_native(
-        {"operation": "official_plan", "game": game, "plan": plan, "game_id": game_id},
+        {"operation": "official_plan", "game": game,
+         "plan": {"official_actions": plan["official_actions"]}, "game_id": game_id},
         binary=binary,
+        timeout=timeout,
     )["result"]
 
 

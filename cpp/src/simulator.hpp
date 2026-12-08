@@ -1,26 +1,28 @@
 #pragma once
 #include "grid.hpp"
+#include <optional>
 
 namespace hexudon {
 struct Timeline {
     std::vector<int> positions, departures, arrivals;
+};
+struct InvalidActions : std::runtime_error {
+    using std::runtime_error::runtime_error;
 };
 struct Result {
     std::vector<Agent> agents;
     std::set<std::string> global_types, day_types;
     int servings = 0;
     int road_steps = 0, road_hot_cells = 0;
-    std::vector<int> road_stay, fuel_spent, fuel_received;
+    std::vector<int> road_stay, fuel_spent;
+    std::vector<long long> fuel_received;
     Json::Array refuels;
-    std::array<int, 4> score(const Game &g) const {
-        int fresh = 0, fuel = 0;
+    std::array<int, 3> score(const Game &g) const {
+        int fresh = 0;
         for (const auto &t : global_types)
             if (!g.global_types.count(t))
                 ++fresh;
-        for (const auto &a : agents)
-            if (a.patrol)
-                fuel += a.fuel;
-        return {fresh, int(day_types.size()), servings, fuel};
+        return {fresh, int(day_types.size()), servings};
     }
 
     std::tuple<int, int, double> strategic_score(const Game &g) const {
@@ -72,7 +74,7 @@ struct Result {
 inline Result simulate(const Game &g, const Grid &grid,
                        const Actions &actions) {
     if (actions.size() != g.agents.size())
-        throw std::runtime_error("Action count mismatch");
+        throw InvalidActions("Action count mismatch");
     std::vector<Timeline> lines;
     std::vector<int> fuel;
     for (size_t i = 0; i < g.agents.size(); ++i) {
@@ -91,7 +93,7 @@ inline Result simulate(const Game &g, const Grid &grid,
                               grid.neighbors[pos].end(),
                               target) == grid.neighbors[pos].end() ||
                     duration > g.steps - t)
-                    throw std::runtime_error("Illegal move or day overrun");
+                    throw InvalidActions("Illegal move or day overrun");
                 line.departures[t] = a.patrol ? grid.fuels[pos] : 0;
                 for (int k = 1; k < duration; ++k)
                     line.positions.push_back(pos);
@@ -101,7 +103,7 @@ inline Result simulate(const Game &g, const Grid &grid,
                 line.arrivals[t] = pos;
             } else {
                 if (command.value <= 0 || command.value > g.steps - t)
-                    throw std::runtime_error("Invalid wait");
+                    throw InvalidActions("Invalid wait");
                 line.positions.insert(line.positions.end(), command.value, pos);
                 t += command.value;
             }
@@ -143,7 +145,7 @@ inline Result simulate(const Game &g, const Grid &grid,
             int cost = lines[i].departures[t];
             if (cost) {
                 if (fuel[i] < cost)
-                    throw std::runtime_error("Insufficient fuel");
+                    throw InvalidActions("Insufficient fuel");
                 fuel[i] -= cost;
                 result.fuel_spent[i] += cost;
                 in_flight_cost[i] = cost;
@@ -196,6 +198,39 @@ inline Result simulate(const Game &g, const Grid &grid,
     return result;
 }
 
+inline std::optional<Result> simulate_layout(const Game &game, const Grid &grid,
+                                             const Actions &actions) {
+    try {
+        return simulate(game, grid, actions);
+    } catch (const InvalidActions &) {
+        return std::nullopt;
+    }
+}
+
+inline int road_status(const Game &game, long long total_stay) {
+    if (total_stay >= 1LL * game.jam_threshold * game.teams)
+        return 2;
+    return total_stay >= 1LL * game.busy_threshold * game.teams ? 1 : 0;
+}
+
+// Estimate the previous day's contribution, in unnormalized agent-steps.
+// Day 2 observes a single prior day. On later days the observation combines
+// two days, and we attribute half the unaccounted volume to the newer day.
+inline long long forecast_road_carry(const Game &game, int cell) {
+    if (game.day == 1 || game.busy_threshold < 0)
+        return 0;
+    const bool known_recent = !game.road_history[0].empty();
+    const int recent = known_recent ? game.road_history[0][cell] : 0;
+    if (known_recent && game.teams == 1)
+        return recent;
+    const int older = game.road_history[1].empty() ? 0 : game.road_history[1][cell];
+    const auto &status = game.roads.at(cell);
+    const long long lower_bound = status == "jam" ? game.jam_threshold :
+                                  status == "congested" ? game.busy_threshold : 0;
+    const long long unobserved = std::max(0LL, lower_bound * game.teams - recent - older);
+    return recent + (game.teams == 1 || game.day == 2 ? unobserved : (unobserved + 1) / 2);
+}
+
 inline Game advance_day(const Game &current, const Result &result) {
     Game next = current;
     next.agents = result.agents;
@@ -213,23 +248,9 @@ inline Game advance_day(const Game &current, const Result &result) {
             status = "smooth";
         if (current.busy_threshold < 0)
             continue;
-        const bool known_recent = !current.road_history[0].empty();
-        int recent = known_recent ? current.road_history[0][cell] : 0;
-        int older = current.road_history[1].empty() ? 0 : current.road_history[1][cell];
-        long long lower_bound = status == "jam" ? current.jam_threshold :
-                                status == "congested" ? current.busy_threshold : 0;
-        long long unobserved = std::max(0LL, lower_bound * current.teams - recent - older);
-        // Infer the most recent day's share of unobserved volume. On a known
-        // single-team history, only our exact two-day occupancy affects roads.
-        long long carry = recent;
-        if (!known_recent && current.teams == 1)
-            carry = unobserved;
-        else if (current.teams > 1)
-            carry += current.day == 2 ? unobserved : (unobserved + 1) / 2;
-        long long volume = carry + result.road_stay[cell];
-        status = volume >= 1LL * current.jam_threshold * current.teams ? "jam" :
-                 volume >= 1LL * current.busy_threshold * current.teams ? "congested" :
-                 "smooth";
+        static constexpr const char *conditions[] = {"smooth", "congested", "jam"};
+        const long long volume = forecast_road_carry(current, int(cell)) + result.road_stay[cell];
+        status = conditions[road_status(current, volume)];
     }
     return next;
 }
@@ -251,7 +272,7 @@ inline Json report(const Game &g, const Result &r, int tried, double elapsed) {
         if (!g.agents[i].patrol)
             continue;
         fuel_spent[g.agents[i].id] = r.fuel_spent[i];
-        fuel_received[g.agents[i].id] = r.fuel_received[i];
+        fuel_received[g.agents[i].id] = double(r.fuel_received[i]);
     }
     return Json::Object{{"day", g.day},
                         {"score", Json::Object{{"new_match_types", score[0]},

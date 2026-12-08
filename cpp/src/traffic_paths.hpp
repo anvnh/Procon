@@ -58,13 +58,14 @@ inline PathMode mode_for(int kind) {
 struct RoadGuide {
     const Game &game;
     const TrafficOptions &options;
-    std::vector<int> weights, prior, warm, demand;
+    std::vector<int> weights, warm, demand;
+    std::vector<long long> prior;
     int next_weight = 0, second_weight = 0;
 
     RoadGuide(const Game &game, const Grid &grid, const Result &seed,
               const TrafficOptions &options, Deadline end)
         : game(game), options(options), weights(game.terrain.size()),
-          prior(game.terrain.size()), warm(seed.road_stay), demand(game.terrain.size(), 1) {
+          warm(seed.road_stay), demand(game.terrain.size(), 1), prior(game.terrain.size()) {
         if (game.day == game.days || options.model == CongestionModel::none)
             return;
         auto budget = [&](int offset) {
@@ -75,12 +76,6 @@ struct RoadGuide {
         };
         next_weight = budget(1);
         second_weight = budget(2) * 2 / 3;
-        if (!game.road_history[0].empty())
-            prior = game.road_history[0];
-        else if (game.day > 1)
-            for (auto &[cell, status] : game.roads)
-                prior[cell] = status == "jam" ? std::max(0, game.jam_threshold) :
-                              status == "congested" ? std::max(0, game.busy_threshold) : 0;
         if (options.model == CongestionModel::corridor) {
             PathCache paths(grid);
             std::vector<int> cells;
@@ -115,6 +110,7 @@ struct RoadGuide {
         for (size_t cell = 0; cell < weights.size(); ++cell) {
             if (game.terrain[cell] != "road")
                 continue;
+            prior[cell] = forecast_road_carry(game, int(cell));
             const int duration = grid.times[cell];
             const int other_use = warm[cell] / std::max<int>(2, game.agents.size());
             const int delta = impact(int(cell), other_use + duration) - impact(int(cell), other_use);
@@ -125,9 +121,7 @@ struct RoadGuide {
     int time_for(long long volume) const {
         if (game.jam_threshold < 0)
             return 1;
-        if (volume >= 1LL * game.jam_threshold * game.teams)
-            return 4;
-        return volume >= 1LL * game.busy_threshold * game.teams ? 2 : 1;
+        return 1 << road_status(game, volume);
     }
 
     int impact(int cell, int stay) const {
