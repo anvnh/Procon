@@ -5,3 +5,8 @@ add_executable(hexudon_solver src/main.cpp)
 target_link_libraries(hexudon_solver PRIVATE Threads::Threads)
 target_compile_features(hexudon_solver PRIVATE cxx_std_17)
 target_compile_options(hexudon_solver PRIVATE "$<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>")
+
+add_executable(hexudon_arena EXCLUDE_FROM_ALL arena/main.cpp)
+target_link_libraries(hexudon_arena PRIVATE Threads::Threads)
+target_compile_features(hexudon_arena PRIVATE cxx_std_17)
+target_compile_options(hexudon_arena PRIVATE "$<$<CXX_COMPILER_ID:GNU,Clang>:-Wall;-Wextra;-Wpedantic>")
