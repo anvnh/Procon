@@ -16,6 +16,14 @@ inline Objective day_objective(const Result &result) {
     return {int(result.global_types.size()), int(result.day_types.size()), result.servings};
 }
 
+inline Json::Array objective_json(Objective score) {
+    return {score[0], score[1], score[2]};
+}
+
+inline Json::Array readiness_json(Readiness values) {
+    return {values[0], values[1], values[2], values[3]};
+}
+
 inline Readiness terminal_readiness(const Game &next, TerminalHeuristic method,
                                     Deadline deadline) {
     if (method == TerminalHeuristic::none)
@@ -93,6 +101,17 @@ struct Forecast {
     std::vector<int> daily_types;
 };
 
+inline void write_forecast(Json::Object &details, Objective objective, Readiness readiness,
+                           const std::vector<int> &daily_types) {
+    Json::Array days;
+    for (int count : daily_types)
+        days.emplace_back(count);
+    details["completed_depth"] = int(daily_types.size());
+    details["forecast_daily_types"] = std::move(days);
+    details["forecast_objective"] = objective_json(objective);
+    details["forecast_readiness"] = readiness_json(readiness);
+}
+
 inline Objective cumulative_objective(const Result &last, const Forecast *prefix) {
     auto objective = day_objective(last);
     if (prefix) {
@@ -157,6 +176,8 @@ inline void sample_day(const Game &game, const Grid &grid, int seed, int runs,
         unsigned run_seed = unsigned(seed) + 1021U * unsigned(run);
         auto actions = run_layout(game, grid, layouts[run % layouts.size()], anchors,
                                   int(run_seed & 0x7fffffffU), deadline);
+        if (expired(deadline))
+            break;
         auto result = simulate(game, grid, actions);
         ++tried;
         if (!expired(deadline))
@@ -185,17 +206,13 @@ inline std::vector<bool> consecutive_short_days(const Game &game) {
     return priority;
 }
 
-inline Json lookahead_plan(const Game &game, int trials, int seed, double seconds,
-                           LookaheadOptions options) {
+inline Json lookahead_plan(const Game &game, int trials, int seed, Deadline start,
+                           Deadline end, LookaheadOptions options) {
     const int horizon = std::min(options.depth, game.days - game.day + 1);
     if (horizon == 1)
-        return plan_day(game, trials, seed, seconds);
+        return plan_day(game, trials, seed, start, end);
 
-    const auto start = Clock::now();
-    const auto budget = std::chrono::duration_cast<Clock::duration>(
-        std::chrono::duration<double>(seconds));
-    const auto end = start + budget;
-    const auto candidates_end = start + budget / 4;
+    const auto candidates_end = start + (end - start) / 4;
     Grid grid(game);
     int tried = 0, forecast_tried = 0;
     std::vector<DayPlan> candidates;
@@ -203,6 +220,7 @@ inline Json lookahead_plan(const Game &game, int trials, int seed, double second
     candidates.insert(candidates.begin(), std::move(baseline));
     sample_day(game, grid, seed ^ 0x2e8f, std::clamp(trials, 3, 12) * 8,
                candidates_end, candidates, tried);
+    const bool generation_timed_out = expired(candidates_end);
     const auto &baseline_brands = candidates.front().result.global_types;
 
     // Anchor comparisons to the strongest immediate candidate that retains
@@ -223,8 +241,8 @@ inline Json lookahead_plan(const Game &game, int trials, int seed, double second
     const auto short_days = consecutive_short_days(game);
     size_t chosen = order.front();
     const auto &immediate_brands = candidates[chosen].result.global_types;
-    int completed_depth = 1;
     Objective chosen_objective = day_objective(candidates[chosen].result);
+    Readiness chosen_readiness{};
     Objective reference_objective = chosen_objective;
     std::vector<int> chosen_days{chosen_objective[1]};
     std::vector<RootPlan> roots;
@@ -315,7 +333,7 @@ inline Json lookahead_plan(const Game &game, int trials, int seed, double second
         chosen = roots[best].candidate;
         chosen_objective = forecast.objective;
         chosen_days = forecast.daily_types;
-        completed_depth = depth;
+        chosen_readiness = forecast.readiness;
         if (completed_roots < roots.size())
             break;
         const size_t surviving_roots = depth == 2 ? 8 : 5;
@@ -334,17 +352,17 @@ inline Json lookahead_plan(const Game &game, int trials, int seed, double second
         }
     }
     auto response = serialize_plan(game, grid, candidates[chosen], tried, start);
-    auto &details = std::get<Json::Object>(std::get<Json::Object>(response.value).at("report").value);
-    Json::Array forecast_days;
-    for (int value : chosen_days)
-        forecast_days.emplace_back(value);
-    details["lookahead"] = Json::Object{
-        {"requested_depth", options.depth}, {"completed_depth", completed_depth},
+    auto &details = plan_report(response);
+    Json::Object lookahead{
+        {"requested_depth", options.depth}, {"generated_candidates", int(candidates.size())},
         {"current_candidates", int(evaluated_roots)}, {"forecast_layouts_checked", forecast_tried},
-        {"forecast_daily_types", forecast_days},
-        {"forecast_objective", Json::Array{chosen_objective[0], chosen_objective[1], chosen_objective[2]}},
+        {"generation_termination", generation_timed_out ? "deadline" : "layout_limits"},
+        {"termination", expired(end) ? "deadline" :
+            int(chosen_days.size()) == horizon ? "horizon_completed" : "incomplete_forecast"},
         {"immediate_reference_types", int(candidates[order.front()].result.day_types.size())},
-        {"reference_objective", Json::Array{reference_objective[0], reference_objective[1], reference_objective[2]}}};
+        {"reference_objective", objective_json(reference_objective)}};
+    write_forecast(lookahead, chosen_objective, chosen_readiness, chosen_days);
+    details["lookahead"] = std::move(lookahead);
     return response;
 }
 } // namespace hexudon

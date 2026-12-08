@@ -777,10 +777,11 @@ struct DayPlan {
 inline DayPlan search_day(const Game &g, const Grid &grid, int trials, int seed,
                           Deadline end, int &tried,
                           std::vector<DayPlan> *alternatives = nullptr) {
-    auto anchors = compute_sector_anchors(g);
-
     Actions best(g.agents.size(), {{false, g.steps}});
     auto best_sim = simulate(g, grid, best);
+    if (expired(end))
+        return {std::move(best), std::move(best_sim)};
+    auto anchors = compute_sector_anchors(g);
     auto best_score = best_sim.strategic_score(g);
 
     auto layouts = hub_layouts(g, grid, trials, seed, end);
@@ -833,13 +834,23 @@ inline Json serialize_plan(const Game &g, const Grid &grid, const DayPlan &plan,
                           std::chrono::duration<double>(Clock::now() - start).count())}};
 }
 
-inline Json plan_day(const Game &g, int trials, int seed, double seconds) {
-    auto start = Clock::now();
-    auto end = start + std::chrono::duration_cast<Clock::duration>(
-                           std::chrono::duration<double>(seconds));
+inline Json::Object &plan_report(Json &plan) {
+    return std::get<Json::Object>(std::get<Json::Object>(plan.value).at("report").value);
+}
+
+inline Json plan_day(const Game &g, int trials, int seed, Deadline start, Deadline end) {
     Grid grid(g);
     int tried = 0;
-    return serialize_plan(g, grid, search_day(g, grid, trials, seed, end, tried),
-                          tried, start);
+    auto selected = search_day(g, grid, trials, seed, end, tried);
+    auto plan = serialize_plan(g, grid, selected, tried, start);
+    plan_report(plan)["layout_termination"] = expired(end) ? "deadline" : "layout_limits";
+    return plan;
+}
+
+inline Json plan_day(const Game &g, int trials, int seed, double seconds) {
+    const auto start = Clock::now();
+    const auto end = start + std::chrono::duration_cast<Clock::duration>(
+        std::chrono::duration<double>(seconds));
+    return plan_day(g, trials, seed, start, end);
 }
 } // namespace hexudon

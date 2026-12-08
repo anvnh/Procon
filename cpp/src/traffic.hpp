@@ -759,8 +759,10 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
                             Deadline end, LookaheadOptions lookahead,
                             const AlnsOptions &alns, const TrafficOptions &opts) {
     const auto start = Clock::now();
-    if (!opts.enabled || end - start < std::chrono::milliseconds(20))
+    if (!opts.enabled || end - start < std::chrono::milliseconds(20)) {
+        plan_report(initial)["traffic_termination"] = opts.enabled ? "insufficient_time" : "disabled";
         return initial;
+    }
     const auto &saved = initial.at("report");
     Grid grid(game);
     auto actions = parse_actions(game, initial.at("actions"));
@@ -768,13 +770,17 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
     auto base_score = day_objective(baseline);
     const CoverageModel coverage(game);
     auto warm = joint_seed(game, grid, actions, coverage);
-    if (!warm || warm->objective(coverage) != base_score)
+    if (!warm || warm->objective(coverage) != base_score) {
+        plan_report(initial)["traffic_termination"] = "warm_start_mismatch";
         return initial;
+    }
     auto have_all_brands = (coverage.new_daily & ~warm->brands).none();
     const bool prepare_short = short_budget(game, 1) || short_budget(game, 2);
     const bool move_endpoints = opts.preposition && short_budget(game, 1, 90);
-    if (have_all_brands && !move_endpoints && (!opts.reroute || !prepare_short))
+    if (have_all_brands && !move_endpoints && (!opts.reroute || !prepare_short)) {
+        plan_report(initial)["traffic_termination"] = "full_coverage";
         return initial;
+    }
 
     TrafficSearchStats stats;
     const auto generation_end = start + (end - start) / 2;
@@ -801,6 +807,7 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
     }
     if (opts.recovery && !have_all_brands && !expired(recovery_end))
         search.recover(entry);
+    const bool recovery_timed_out = expired(recovery_end);
     if (opts.alns && !expired(generation_end)) {
         AlnsOptions local = alns;
         local.iterations = have_all_brands ? 60 : 145;
@@ -812,6 +819,7 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
             for (const auto &plan : *pool)
                 search.add_alns(plan.routes);
     }
+    const bool generation_timed_out = expired(generation_end);
     stats.route_seconds = search.paths.trees.build_seconds;
     auto candidates = search.candidates();
 
@@ -839,7 +847,6 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
             const auto &score = previous.at("selected_forecast").array();
             forecast_reference = std::max(forecast_reference,
                                            Objective{score[0].integer(), score[1].integer(), score[2].integer()});
-            best->objective = forecast_reference;
         }
     }
     stats.forecast_seconds = std::chrono::duration<double>(Clock::now() - forecast_start).count();
@@ -848,6 +855,7 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
     const char *selected_operator = "stage2";
     std::map<std::string, int> evaluated_operators, improved_operators;
     std::set<std::tuple<std::vector<int>, std::vector<int>, int>> terminals;
+    int validation_attempts = 0, validated_candidates = 0, incumbent_updates = 0;
     for (size_t i = 0; i < candidates.size() && best && !expired(end) && stats.final_checks < 14; ++i) {
         const auto &candidate = candidates[i];
         if (candidate.score[0] < base_score[0] || candidate.score[1] < base_score[1])
@@ -868,30 +876,35 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
         auto candidate_actions = candidate.routes.actions();
         auto validate = Clock::now();
         std::optional<Result> result;
+        ++validation_attempts;
         try {
             result = simulate(game, grid, candidate_actions);
         } catch (const std::runtime_error &) {
-            continue;
+            // Keep the exact incumbent when validation fails.
         }
         stats.validation_seconds += std::chrono::duration<double>(Clock::now() - validate).count();
+        if (!result)
+            continue;
         ++stats.final_checks;
         ++evaluated_operators[candidate.operator_name];
         if (day_objective(*result) != candidate.score || result->road_stay != candidate.road_use ||
             !std::includes(result->global_types.begin(), result->global_types.end(),
                            baseline.global_types.begin(), baseline.global_types.end()))
             continue;
+        ++validated_candidates;
         forecast_start = Clock::now();
         auto forecast = evaluate(*result);
         stats.forecast_seconds += std::chrono::duration<double>(Clock::now() - forecast_start).count();
         // All candidates in this submission have the same response time.
         // Congestion and terminal estimates only choose which to simulate.
-        if (!forecast || forecast->objective <= best->objective) {
+        if (!forecast || forecast->objective <= std::max(forecast_reference, best->objective)) {
             ++stats.forecast_reject;
             continue;
         }
         best = std::move(forecast);
         winner = DayPlan{std::move(candidate_actions), std::move(*result)};
         selected_operator = candidate.operator_name;
+        ++incumbent_updates;
         ++improved_operators[selected_operator];
     }
 
@@ -903,9 +916,14 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
         stats.serialization_seconds = std::chrono::duration<double>(Clock::now() - serialize_start).count();
         auto details = report(game, winner->result, saved.at("candidate_layouts_checked").integer(),
                               saved.at("optimizer_seconds").number()).object();
-        for (const auto *key : {"lookahead", "alns"})
+        for (const auto *key : {"lookahead", "alns", "layout_termination", "alns_termination"})
             if (saved.contains(key))
                 details[key] = saved.at(key);
+        if (details.count("lookahead")) {
+            auto forecast = details["lookahead"].object();
+            write_forecast(forecast, best->objective, best->readiness, best->daily_types);
+            details["lookahead"] = std::move(forecast);
+        }
         output["report"] = std::move(details);
     }
     auto &details = std::get<Json::Object>(output.at("report").value);
@@ -921,9 +939,22 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
     traffic["changed_plan"] = winner.has_value();
     traffic["seed_score"] = objective_json(base_score);
     traffic["forecast_baseline"] = objective_json(forecast_reference);
-    traffic["forecast_selected"] = objective_json(best ? best->objective : forecast_reference);
+    traffic["forecast_selected"] = objective_json(best ? std::max(forecast_reference, best->objective)
+                                                       : forecast_reference);
     traffic["forecast_depth"] = best ? depth : 0;
+    if (winner)
+        write_forecast(traffic, best->objective, best->readiness, best->daily_types);
     traffic["selected_operator"] = selected_operator;
+    traffic["candidate_pool_size"] = int(candidates.size());
+    traffic["validation_attempts"] = validation_attempts;
+    traffic["validated_candidates"] = validated_candidates;
+    traffic["incumbent_updates"] = incumbent_updates;
+    traffic["recovery_termination"] = recovery_timed_out ? "deadline" : "search_limits";
+    traffic["generation_termination"] = generation_timed_out ? "deadline" : "search_limits";
+    traffic["termination"] = expired(end) ? "deadline" :
+        stats.final_checks >= 14 ? "forecast_limit" :
+        !best ? (candidates.empty() ? "no_candidates" : "no_completed_baseline_forecast") :
+        "candidate_pool_exhausted";
     Json::Object operator_counts;
     for (const auto &[name, checks] : evaluated_operators)
         operator_counts[name] = Json::Object{{"evaluated", checks},
@@ -936,13 +967,12 @@ inline Json traffic_refine(const Game &game, Json initial, int trials, int seed,
 inline Json traffic_solve_day(const Game &game, int trials, int seed, double seconds,
                                LookaheadOptions lookahead, const AlnsOptions &alns,
                                const TrafficOptions &traffic) {
-    if (!traffic.enabled)
-        return solve_day(game, trials, seed, seconds, lookahead, alns);
-    const auto end = Clock::now() + std::chrono::duration_cast<Clock::duration>(
+    const auto start = Clock::now();
+    const auto end = start + std::chrono::duration_cast<Clock::duration>(
         std::chrono::duration<double>(seconds));
     // Give the checkpoint solver the identical budget and spend only its
     // remaining time on Stage 3.
-    auto warm = solve_day(game, trials, seed, seconds, lookahead, alns);
+    auto warm = solve_day(game, trials, seed, start, end, lookahead, alns);
     return traffic_refine(game, std::move(warm), trials, seed, end, lookahead, alns, traffic);
 }
 } // namespace hexudon

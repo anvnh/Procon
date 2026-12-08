@@ -16,24 +16,26 @@ struct PathLabel {
 class PathCache {
     const Grid &grid;
     const std::vector<int> *road_cost;
+    const bool track_queries;
     std::array<std::vector<std::vector<PathLabel>>, 4> trees;
 
 public:
     long long queries = 0, hits = 0;
     double build_seconds = 0;
 
-    explicit PathCache(const Grid &grid, const std::vector<int> *road_cost = nullptr)
-        : grid(grid), road_cost(road_cost) {
+    explicit PathCache(const Grid &grid, const std::vector<int> *road_cost = nullptr,
+                       bool track_queries = false)
+        : grid(grid), road_cost(road_cost), track_queries(track_queries || road_cost) {
         for (auto &rows : trees)
             rows.resize(grid.neighbors.size());
     }
 
     const std::vector<PathLabel> &tree(int source, PathMode mode) {
-        if (road_cost)
+        if (track_queries)
             ++queries;
         auto &labels = trees[int(mode)][source];
         if (!labels.empty()) {
-            if (road_cost)
+            if (track_queries)
                 ++hits;
             return labels;
         }

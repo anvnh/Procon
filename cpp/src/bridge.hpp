@@ -214,7 +214,10 @@ inline AlnsOptions alns_options(const Json &request) {
         options.workers = json.at("workers").integer();
     if (json.contains("destruction"))
         options.destruction = json.at("destruction").integer();
+    if (json.contains("cooling_iterations"))
+        options.cooling_iterations = json.at("cooling_iterations").integer();
     if (options.iterations < 0 || options.iterations > 100000 ||
+        options.cooling_iterations < 0 || options.cooling_iterations > 100000 ||
         options.workers < 1 || options.workers > 8 ||
         options.destruction < 1 || options.destruction > 100)
         throw std::runtime_error("Invalid ALNS iteration, worker or destruction limit");

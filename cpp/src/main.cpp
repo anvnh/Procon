@@ -1,4 +1,5 @@
 #include "runtime.hpp"
+#include "benchmark.hpp"
 #include <iostream>
 #include <iterator>
 
@@ -85,7 +86,8 @@ int main() {
         if (operation == "validate") {
             std::cout << Json(Json::Object{{"valid", true}}).dump() << '\n';
         } else if (operation == "plan" || operation == "roles" ||
-                   operation == "rollout" || operation == "refine" || operation == "traffic_refine") {
+                   operation == "rollout" || operation == "refine" ||
+                   operation == "traffic_refine" || operation == "alns_probe") {
             int trials, seed;
             double seconds;
             search_budget(request, trials, seed, seconds);
@@ -106,7 +108,9 @@ int main() {
             const auto alns = alns_options(request);
             const auto traffic = traffic_options(request);
             Json response;
-            if (operation == "refine" || operation == "traffic_refine") {
+            if (operation == "alns_probe") {
+                response = alns_probe(request, game, trials, seed, seconds, lookahead, alns);
+            } else if (operation == "refine" || operation == "traffic_refine") {
                 const auto start = Clock::now();
                 const auto end = start + std::chrono::duration_cast<Clock::duration>(
                     std::chrono::duration<double>(seconds));

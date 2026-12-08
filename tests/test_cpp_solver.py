@@ -36,6 +36,40 @@ class BridgeFailureTests(unittest.TestCase):
         self.assertEqual(live_settings(args).solver,'cpp')
         self.assertEqual(live_settings(args).cpp_binary,'build/override')
 
+    def test_budget_defaults_and_overrides_reach_native_request(self):
+        from hexudon.cli import live_settings, make_parser
+        from hexudon.config import load_environment
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True):
+            env = Path(tmp) / 'search.env'
+            env.write_text('HEXUDON_SECONDS=5\nHEXUDON_SECONDS=20\n'
+                           'HEXUDON_ALNS_ITERATIONS=400\nHEXUDON_TRAFFIC_PROFILE=recovery\n')
+            load_environment(env)
+            defaults = Settings.from_env()
+            self.assertEqual((defaults.seconds, defaults.alns_iterations), (5, 400))
+            os.environ['HEXUDON_SECONDS'] = '8'
+            settings = Settings.from_env()
+            self.assertEqual(settings.seconds, 8)
+            args = make_parser(settings).parse_args(
+                ['run-api', '--seconds', '10', '--alns-iterations', '800',
+                 '--cpp-binary', 'build/hexudon_solver'])
+            args.settings = settings
+            effective = live_settings(args)
+            with patch('hexudon.native_bridge.request_native',
+                       return_value={'actions': {}, 'official_actions': [], 'report': {}}) as native:
+                plan_day({}, seconds=effective.seconds, trials=effective.trials,
+                         seed=effective.seed, seed_offset=7, lookahead=effective.lookahead,
+                         terminal_heuristic=effective.terminal_heuristic,
+                         alns_iterations=effective.alns_iterations,
+                         alns_workers=effective.alns_workers, traffic_profile=effective.traffic_profile,
+                         binary=effective.cpp_binary)
+            request = native.call_args.args[0]
+            self.assertEqual((request['seconds'], request['trials'], request['seed'], request['seed_offset']),
+                             (10, 6, 42, 7))
+            self.assertEqual(request['alns'], {'iterations': 800, 'workers': 4})
+            self.assertEqual(request['traffic'], {'profile': 'recovery'})
+            self.assertEqual(native.call_args.kwargs['binary'], 'build/hexudon_solver')
+
     def test_timeout_and_invalid_output_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             binary=Path(tmp)/'solver'
@@ -217,6 +251,53 @@ class NativeSolverTests(unittest.TestCase):
         self.assertGreaterEqual(metrics['selected_forecast'], metrics['baseline_forecast'])
         self.assertEqual(metrics['accepted'] + metrics['rejected'], metrics['iterations'])
 
+    def test_alns_checks_at_most_sixteen_forecasts_across_both_pools(self):
+        plan = plan_day(self.game, trials=2, seed=42, seconds=3, lookahead=2,
+                        alns_iterations=400, alns_workers=4)
+        stats = plan['report']['alns']
+        self.assertEqual(stats['termination'], 'forecast_limit')
+        self.assertEqual(stats['validated_candidates'], 16)
+        self.assertEqual(stats['forecasts'], 16)
+        official = simulate_official(self.game, plan['official_actions'])
+        self.assertEqual(plan['report']['score'], official['score'])
+
+    def test_fixed_cooling_preserves_worker_incumbents_at_nested_checkpoints(self):
+        game = {**self.game, 'day_steps': [38, 60, 60, 60, 60, 60]}
+        base = {'operation': 'alns_probe', 'game': game, 'seed': 42, 'trials': 2,
+                'seconds': 3, 'lookahead': 2}
+        short = request_native({**base, 'alns': {'iterations': 40, 'workers': 4},
+                                'checkpoints': [10, 20, 40, 60]})
+        long = request_native({**base, 'alns': {'iterations': 80, 'workers': 4, 'cooling_iterations': 40},
+                               'checkpoints': [10, 20, 40, 60, 80, 120]})
+        self.assertEqual(short['iteration_limit_per_worker'], 60)
+        self.assertEqual(long['iteration_limit_per_worker'], 120)
+        self.assertEqual(long['cooling_iterations'], 60)
+        self.assertEqual(short['warm']['official_actions'], long['warm']['official_actions'])
+        self.assertEqual(len(short['workers']), 4)
+        self.assertEqual(len(long['workers']), 4)
+        for left, right in zip(short['workers'], long['workers']):
+            self.assertEqual((left['iterations'], right['iterations']), (60, 120))
+            self.assertEqual(left['checkpoints'], right['checkpoints'][:4])
+            points = right['checkpoints']
+            keys = [(p['exact_objective'], p['worker_readiness']) for p in points]
+            self.assertEqual(keys, sorted(keys))
+            self.assertTrue(all(p['incremental_consistent'] and p['valid_locally'] for p in points))
+
+    def test_parallel_alns_returns_a_valid_plan_when_workers_hit_deadline(self):
+        warm = [[-self.game['steps']] for _ in self.game['agents']]
+        response = request_native({'operation': 'refine', 'game': self.game,
+                                   'official_actions': warm, 'seed': 42, 'trials': 6,
+                                   'seconds': .1, 'lookahead': 2,
+                                   'alns': {'iterations': 100_000, 'workers': 4}}, timeout=2)
+        report = response['report']
+        stats = report['alns']
+        self.assertGreater(stats['iterations'], 0)
+        self.assertTrue(all(worker['termination'] == 'deadline' for worker in stats['worker_search']))
+        self.assertGreaterEqual(stats['selected_forecast'], stats['baseline_forecast'])
+        exact = simulate_official(self.game, response['official_actions'])
+        self.assertEqual(report['score'], exact['score'])
+        self.assertEqual(report['end_agents'], exact['end_agents'])
+
     def test_traffic_counts_jammed_departure_and_tanker_wait_for_each_agent(self):
         game = deepcopy(self.game)
         terrain = ['plain'] * 64
@@ -254,6 +335,26 @@ class NativeSolverTests(unittest.TestCase):
         self.assertEqual(official['end_agents'], result['report']['end_agents'])
         timed = request_native({**request, 'seconds': .0001})
         self.assertEqual(timed['official_actions'], request['official_actions'])
+
+    def test_recovery_reports_the_forecast_of_the_submitted_plan(self):
+        from benchmarks.alns import start_next_day
+
+        fixture = json.loads((ROOT / 'benchmarks/fixtures/stage2-practice.json').read_text())
+        game = fixture['game']
+        start_next_day(game, simulate_official(game, fixture['official_actions'][0]))
+        result = plan_day(game, trials=6, seed=42, seed_offset=1, seconds=10,
+                          lookahead=2, alns_iterations=400, alns_workers=4,
+                          traffic_profile='recovery')
+        report = result['report']
+        recovery = report['traffic_search']
+        self.assertTrue(recovery['changed_plan'])
+        self.assertGreater(recovery['forecast_selected'], report['alns']['selected_forecast'])
+        self.assertEqual(report['lookahead']['forecast_objective'], recovery['forecast_selected'])
+        self.assertEqual(report['lookahead']['forecast_daily_types'], [31, 32])
+        self.assertEqual(report['lookahead']['forecast_daily_types'], recovery['forecast_daily_types'])
+        self.assertEqual(report['lookahead']['forecast_readiness'], recovery['forecast_readiness'])
+        exact = simulate_official(game, result['official_actions'])
+        self.assertEqual(report['score'], exact['score'])
 
     def test_planner_refuels_empty_small_tank_for_next_day(self):
         game = deepcopy(self.game)
