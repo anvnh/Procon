@@ -1,5 +1,6 @@
 .env
 .env.*
+.env_*
 !.env.example
 __pycache__/
 *.py[cod]
@@ -8,3 +9,4 @@ venv/
 runtime/
 .tmp-api/
 build/
+*.zip
