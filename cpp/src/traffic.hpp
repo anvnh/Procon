@@ -1,6 +1,6 @@
 #pragma once
 #include "robust_forecast.hpp"
-#include "alns.hpp"
+#include "adaptive_search.hpp"
 #include "traffic_recovery.hpp"
 
 namespace hexudon {
@@ -1022,7 +1022,8 @@ inline Deadline traffic_search_deadline(Deadline start, Deadline end, ForecastOp
 
 inline Json traffic_solve_day(Game &game, int trials, int seed, double seconds,
                                LookaheadOptions lookahead, const AlnsOptions &alns,
-                               const TrafficOptions &traffic, ForecastOptions forecast = {}) {
+                               const TrafficOptions &traffic, ForecastOptions forecast = {},
+                               AdaptiveOptions adaptive = {}) {
     const auto start = Clock::now();
     const auto end = start + std::chrono::duration_cast<Clock::duration>(
         std::chrono::duration<double>(seconds));
@@ -1032,9 +1033,10 @@ inline Json traffic_solve_day(Game &game, int trials, int seed, double seconds,
     auto *finalists = forecast.robust && game.prediction && game.day < game.days ? &pool : nullptr;
     // Give the checkpoint solver the identical budget and spend only its
     // remaining time on Stage 3.
-    auto warm = solve_day(game, trials, seed, start, search_end, lookahead, alns, finalists);
+    auto warm = solve_day(game, trials, seed, start, search_end, lookahead, alns, finalists, adaptive.finalists);
     auto plan = traffic_refine(game, std::move(warm), trials, seed, search_end, lookahead, alns, traffic, finalists);
     finalize_traffic_experiment(game, plan, trials, seed, start, search_end, end, lookahead, forecast, pool);
+    improve_plan(game, plan, trials, seed, start, search_end, lookahead, alns, adaptive);
     return plan;
 }
 } // namespace hexudon

@@ -269,6 +269,27 @@ inline AlnsOptions alns_options(const Json &request) {
     return options;
 }
 
+inline AdaptiveOptions benchmark_search_options(const Json &request) {
+    if (!request.contains("benchmark_search"))
+        return {};
+    const auto &settings = request.at("benchmark_search").object();
+    AdaptiveOptions options;
+    for (const auto &[key, value] : settings) {
+        const bool enabled = std::get<bool>(value.value);
+        if (key == "batches")
+            options.batches = enabled;
+        else if (key == "finalists")
+            options.finalists = enabled;
+        else if (key == "serving")
+            options.serving = enabled;
+        else if (key == "endgame")
+            options.endgame = enabled;
+        else
+            throw std::runtime_error("Unknown benchmark search option");
+    }
+    return options;
+}
+
 inline TrafficOptions traffic_options(const Json &request) {
     TrafficOptions options;
     if (!request.contains("traffic"))

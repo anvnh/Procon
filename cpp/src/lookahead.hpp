@@ -102,6 +102,20 @@ struct Forecast {
     std::vector<int> daily_types;
 };
 
+inline bool preserves_coverage(const Result &candidate, const Result &reference) {
+    return std::includes(candidate.global_types.begin(), candidate.global_types.end(),
+                         reference.global_types.begin(), reference.global_types.end()) &&
+           std::includes(candidate.day_types.begin(), candidate.day_types.end(),
+                         reference.day_types.begin(), reference.day_types.end());
+}
+
+inline bool preserves_forecast_coverage(const Forecast &candidate, const Forecast &reference) {
+    return candidate.daily_types.size() == reference.daily_types.size() &&
+           candidate.objective[0] >= reference.objective[0] &&
+           std::equal(candidate.daily_types.begin(), candidate.daily_types.end(),
+                      reference.daily_types.begin(), std::greater_equal<int>{});
+}
+
 inline void write_forecast(Json::Object &details, Objective objective, Readiness readiness,
                            const std::vector<int> &daily_types) {
     Json::Array days;

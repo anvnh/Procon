@@ -97,7 +97,7 @@ int main() {
             std::cout << response.dump() << '\n';
         } else if (operation == "plan" || operation == "roles" ||
                    operation == "rollout" || operation == "refine" ||
-                   operation == "traffic_refine" || operation == "alns_probe") {
+                   operation == "traffic_refine" || operation == "serving_refine" || operation == "alns_probe") {
             int trials, seed;
             double seconds;
             search_budget(request, trials, seed, seconds);
@@ -118,10 +118,11 @@ int main() {
             const auto alns = alns_options(request);
             const auto traffic = traffic_options(request);
             const auto predictor = benchmark_forecast_options(request);
+            const auto adaptive = benchmark_search_options(request);
             Json response;
             if (operation == "alns_probe") {
                 response = alns_probe(request, game, trials, seed, seconds, lookahead, alns);
-            } else if (operation == "refine" || operation == "traffic_refine") {
+            } else if (operation == "refine" || operation == "traffic_refine" || operation == "serving_refine") {
                 const auto start = Clock::now();
                 const auto end = start + std::chrono::duration_cast<Clock::duration>(
                     std::chrono::duration<double>(seconds));
@@ -133,11 +134,13 @@ int main() {
                 auto actions = parse_official_actions(game, grid, request.at("official_actions"));
                 DayPlan warm{actions, simulate(game, grid, actions)};
                 auto initial = serialize_plan(game, grid, warm, 0, start);
-                response = operation == "traffic_refine" ?
+                response = operation == "serving_refine" ? std::move(initial) : operation == "traffic_refine" ?
                     traffic_refine(game, std::move(initial), trials, seed, search_end, lookahead, alns, traffic, finalists) :
-                    refine_day(game, std::move(initial), trials, seed, start, search_end, lookahead, alns, finalists);
+                    refine_day(game, std::move(initial), trials, seed, start, search_end, lookahead, alns,
+                               finalists, adaptive.finalists);
                 finalize_traffic_experiment(game, response, trials, seed, start, search_end, end,
                                             lookahead, predictor, pool);
+                improve_plan(game, response, trials, seed, start, search_end, lookahead, alns, adaptive);
             } else {
                 response = operation == "roles"
                                 ? (has_unknown_roles(request.at("game"))
@@ -146,7 +149,7 @@ int main() {
                             : operation == "rollout"
                                 ? rollout(game, trials, seed, seconds, lookahead, alns, traffic, predictor)
                                 : traffic_solve_day(game, trials, seed, seconds, lookahead, alns,
-                                                    traffic, predictor);
+                                                    traffic, predictor, adaptive);
             }
             std::cout << response.dump() << '\n';
         } else if (operation == "simulate") {

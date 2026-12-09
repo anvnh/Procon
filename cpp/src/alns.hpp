@@ -17,6 +17,10 @@ enum class Repair {
 enum class Local {
     two_opt, two_opt_star, relocate, swap, or_opt, cross_exchange, reassign, count
 };
+enum class ServingMove {
+    insert, substitute, reorder, exchange, relocate, pair, suffix, rendezvous,
+    reconstruct, compact, route_beam, coordinated, handoff, count
+};
 enum class AlnsOperators { core, full, routing, without_local };
 enum class AlnsAcceptance { anneal, threshold, improving };
 
@@ -369,11 +373,14 @@ class AlnsSearch {
     }
 
     std::vector<InsertionRequest> insertion_requests(const JointRoutes &routes, Repair method,
-                                                      const JointRoutes &before, bool extra_servings) {
+                                                      const JointRoutes &before, bool extra_servings,
+                                                      int only_agent = -1) {
         std::vector<std::vector<Insertion>> candidates(game.spots.size());
         for (size_t id : patrol_ids) {
             if (expired(deadline))
                 break;
+            if (only_agent >= 0 && id != size_t(only_agent))
+                continue;
             const auto &patrol = *routes.patrols[id];
             const auto &order = patrol.order;
             const int full_time = route_bounds(game, id, order, paths).front();
@@ -500,10 +507,10 @@ class AlnsSearch {
     }
 
     bool repair(JointRoutes &routes, Repair method, const JointRoutes &before,
-                int limit, bool extra_servings) {
+                int limit, bool extra_servings, int only_agent = -1) {
         bool improved = false;
         for (int iteration = 0; iteration < limit && !expired(deadline); ++iteration) {
-            auto requests = insertion_requests(routes, method, before, extra_servings);
+            auto requests = insertion_requests(routes, method, before, extra_servings, only_agent);
             bool inserted = false;
             for (const auto &request : requests) {
                 for (const auto &gap : request.gaps) {
@@ -643,6 +650,7 @@ public:
         Objective score;
         double ready;
         size_t signature;
+        int serving_operator = -1;
     };
 
     struct Work {
@@ -651,7 +659,8 @@ public:
         std::vector<std::pair<int, Candidate>> checkpoints;
     };
 
-    void retain(Work &work, const JointRoutes &candidate, Objective score, double ready) {
+    void retain(Work &work, const JointRoutes &candidate, Objective score, double ready,
+                int serving_operator = -1) {
         size_t signature = 0;
         auto add = [&](size_t value) {
             signature ^= value + 0x9e3779b97f4a7c15ULL + (signature << 6) + (signature >> 2);
@@ -685,7 +694,7 @@ public:
             auto at = std::find_if(pool.begin(), pool.end(), [&](const Candidate &other) {
                 return rank > key(other.score, other.ready);
             });
-            pool.insert(at, {candidate, score, ready, signature});
+            pool.insert(at, {candidate, score, ready, signature, serving_operator});
             if (pool.size() > 8)
                 pool.pop_back();
         };
@@ -817,6 +826,10 @@ public:
         work.stats.worker_seconds = std::chrono::duration<double>(Clock::now() - start).count();
         return work;
     }
+
+    bool serving_move(JointRoutes &trial, ServingMove method, bool endgame);
+    bool serving_suffix(JointRoutes &trial, size_t agent, int cutoff, int width, Deadline end);
+    bool serving_handoff(JointRoutes &trial, size_t patrol, int target_step, Deadline end);
 };
 
 inline std::vector<AlnsSearch::Work> run_alns_workers(
@@ -925,7 +938,8 @@ inline std::optional<Forecast> alns_forecast(const Game &g, const Result &result
 
 inline Json refine_day(const Game &game, Json initial, int trials, int seed,
                        Deadline start, Deadline end, LookaheadOptions lookahead,
-                       const AlnsOptions &options, ForecastFinalists *finalists = nullptr) {
+                       const AlnsOptions &options, ForecastFinalists *finalists = nullptr,
+                       bool adaptive_finalists = false) {
     const auto refinement_start = Clock::now();
     if (end - refinement_start < std::chrono::milliseconds(3)) {
         plan_report(initial)["alns_termination"] = "insufficient_time";
@@ -1003,15 +1017,31 @@ inline Json refine_day(const Game &game, Json initial, int trials, int seed,
     bool changed = false;
     std::set<size_t> checked;
     constexpr int forecast_limit = 16;
-    for (size_t i = 0; incumbent_forecast && !expired(end) && stats.forecasts < forecast_limit &&
+    constexpr int extra_limit = 8;
+    int last_update = forecast_limit;
+    double longest_forecast = 0;
+    Json::Array progression;
+    auto can_forecast = [&] {
+        if (stats.forecasts < forecast_limit)
+            return !expired(end);
+        if (!adaptive_finalists || depth == 1 || stats.forecasts >= forecast_limit + extra_limit ||
+            stats.forecasts - last_update >= 5)
+            return false;
+        const auto remaining = std::chrono::duration<double>(end - Clock::now()).count();
+        return remaining > 1.25 * longest_forecast + 0.05;
+    };
+    for (size_t i = 0; incumbent_forecast && can_forecast() &&
                        i < std::max(combined.scores.size(), combined.terminals.size()); ++i) {
         for (const auto *pool : {&combined.scores, &combined.terminals}) {
-            if (stats.forecasts >= forecast_limit)
+            if (!can_forecast())
                 break;
-            if (expired(end) || i >= pool->size())
+            if (i >= pool->size())
                 continue;
             const auto &entry = (*pool)[i];
             if (!checked.insert(entry.signature).second)
+                continue;
+            const bool extra = stats.forecasts >= forecast_limit;
+            if (extra && entry.score < day_objective(incumbent.result))
                 continue;
             if (game.day == game.days && entry.score <= start_score)
                 continue;
@@ -1033,11 +1063,18 @@ inline Json refine_day(const Game &game, Json initial, int trials, int seed,
                 ++stats.simulator_rejected;
                 continue;
             }
+            if (extra && !preserves_coverage(result, incumbent.result))
+                continue;
             ++stats.forecasts;
+            const auto evaluation_start = adaptive_finalists ? Clock::now() : Deadline{};
             auto evaluated = alns_forecast(game, result, depth, trials, seed, lookahead.heuristic, end);
+            if (adaptive_finalists)
+                longest_forecast = std::max(longest_forecast,
+                    std::chrono::duration<double>(Clock::now() - evaluation_start).count());
             if (finalists && evaluated)
                 finalists->retain(moves, result, *evaluated);
-            if (!evaluated || std::tie(evaluated->objective, evaluated->readiness) <=
+            if (!evaluated || (extra && !preserves_forecast_coverage(*evaluated, *incumbent_forecast)) ||
+                std::tie(evaluated->objective, evaluated->readiness) <=
                               std::tie(selected_rank.first, selected_rank.second)) {
                 ++stats.forecast_rejected;
                 continue;
@@ -1047,6 +1084,13 @@ inline Json refine_day(const Game &game, Json initial, int trials, int seed,
             incumbent_forecast = std::move(evaluated);
             changed = true;
             ++stats.forecast_updates;
+            if (adaptive_finalists) {
+                last_update = std::max(forecast_limit, stats.forecasts);
+                progression.emplace_back(Json::Object{{"seconds", std::chrono::duration<double>(Clock::now() - start).count()},
+                    {"source", extra ? "additional_finalist" : "baseline_finalist"},
+                    {"score", objective_json(day_objective(incumbent.result))},
+                    {"forecast", objective_json(selected_rank.first)}});
+            }
         }
     }
     const double forecast_seconds = std::chrono::duration<double>(Clock::now() - forecast_start).count();
@@ -1079,6 +1123,11 @@ inline Json refine_day(const Game &game, Json initial, int trials, int seed,
     alns["forecast_and_validation_seconds"] = forecast_seconds;
     alns["score_pool_size"] = int(combined.scores.size());
     alns["terminal_pool_size"] = int(combined.terminals.size());
+    if (adaptive_finalists) {
+        alns["additional_forecasts"] = std::max(0, stats.forecasts - forecast_limit);
+        alns["adaptive_forecast_cap"] = depth == 1 ? forecast_limit : forecast_limit + extra_limit;
+        alns["incumbent_progression"] = std::move(progression);
+    }
     output_report["optimizer_seconds"] = std::chrono::duration<double>(Clock::now() - start).count();
     output_report["alns"] = std::move(alns);
     return result;
@@ -1086,7 +1135,7 @@ inline Json refine_day(const Game &game, Json initial, int trials, int seed,
 
 inline Json solve_day(const Game &game, int trials, int seed, Deadline start, Deadline end,
                       LookaheadOptions lookahead, const AlnsOptions &alns,
-                      ForecastFinalists *finalists = nullptr) {
+                      ForecastFinalists *finalists = nullptr, bool adaptive_finalists = false) {
     if (!alns.iterations) {
         auto plan = lookahead_plan(game, trials, seed, start, end, lookahead, finalists);
         plan_report(plan)["alns_termination"] = "disabled";
@@ -1094,6 +1143,7 @@ inline Json solve_day(const Game &game, int trials, int seed, Deadline start, De
     }
     const auto seed_end = start + (end - start) * 3 / 5;
     auto seed_plan = lookahead_plan(game, trials, seed, start, seed_end, lookahead, finalists);
-    return refine_day(game, std::move(seed_plan), trials, seed, start, end, lookahead, alns, finalists);
+    return refine_day(game, std::move(seed_plan), trials, seed, start, end, lookahead, alns,
+                      finalists, adaptive_finalists);
 }
 } // namespace hexudon
