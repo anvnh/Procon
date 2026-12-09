@@ -155,6 +155,9 @@ class NativePolicyTests(unittest.TestCase):
         capped = self.plan(game, 'auto', seconds=0.3)['report']
         self.assertEqual(capped['solver_policy']['selected'], 'recovery')
         self.assertEqual(capped['solver_policy']['reason'], 'unqualified_search_configuration')
+        different_seed = self.plan(game, 'auto', seconds=5, seed=271)['report']['solver_policy']
+        self.assertEqual(different_seed['selected'], 'recovery')
+        self.assertEqual(different_seed['reason'], 'unqualified_seed_schedule')
 
     def test_disabled_alns_remains_disabled_for_adaptive_policy(self):
         plan = self.plan(policy_game(), 'ase', alns_iterations=0)
