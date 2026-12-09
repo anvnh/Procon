@@ -1,6 +1,6 @@
 #pragma once
 #include "alns.hpp"
-#include "robust_forecast.hpp"
+#include "solver_policy.hpp"
 
 namespace hexudon {
 
@@ -85,6 +85,21 @@ inline Json traffic_finalist_probe(const Json &request, Game &game, int trials, 
     forecast["scenarios"] = std::move(scenarios);
     return Json::Object{{"point_index", int(chosen)}, {"point_scores", std::move(point_scores)},
         {"official_actions", matrix}, {"traffic_prediction", std::move(forecast)}, {"robust_search", std::move(robust)}};
+}
+
+inline Json hybrid_finalist_probe(const Json &request, Game &game, int trials, int seed, Deadline end) {
+    const auto &matrices = request.at("candidate_pool").array();
+    if (matrices.size() != 2 || game.day == game.days || game.teams <= 1 || game.busy_threshold < 0)
+        throw std::runtime_error("A hybrid comparison needs two matrices and a multiplayer successor day");
+    const Grid grid(game);
+    const auto incumbent = simulate(game, grid, parse_official_actions(game, grid, matrices[0]));
+    const auto challenger = simulate(game, grid, parse_official_actions(game, grid, matrices[1]));
+    configure_prediction(game, TrafficPredictor::positions, end);
+    Json::Object comparison{{"termination", "comparison_deadline"}};
+    const bool promoted = game.prediction &&
+        compare_hybrid_candidates(game, incumbent, challenger, trials, seed, end, comparison);
+    return Json::Object{{"official_actions", matrices[promoted ? 1 : 0]}, {"promoted", promoted},
+                        {"comparison", std::move(comparison)}};
 }
 
 // Measure the exact snapshots and their forecasts after the workers finish.

@@ -32,21 +32,21 @@ def confirmed_types(state: dict, team_id: str | None) -> list:
 
 
 def normalize_official(
-    config: dict, day_data: dict | None = None, *, seen_global=None, binary=None
+    config: dict, day_data: dict | None = None, *, seen_global=None, binary=None,
+    previous_day: dict | None = None,
 ) -> dict:
     """Forward official JSON to C++; no game rules are applied here."""
     from .native_bridge import request_native
 
-    return request_native(
-        {
-            "operation": "normalize_official",
-            "config": config,
-            "day_data": day_data,
-            "seen_global": list(seen_global) if seen_global is not None else None,
-        },
-        binary=binary,
-        timeout=5.0,
-    )
+    request = {
+        "operation": "normalize_official",
+        "config": config,
+        "day_data": day_data,
+        "seen_global": list(seen_global) if seen_global is not None else None,
+    }
+    if previous_day is not None:
+        request["previous_day"] = previous_day
+    return request_native(request, binary=binary, timeout=5.0)
 
 
 def official_plan(game: dict, plan: dict, game_id: str, *, binary=None, timeout=5.0) -> dict:

@@ -1020,13 +1020,10 @@ inline Deadline traffic_search_deadline(Deadline start, Deadline end, ForecastOp
                                                (end - start) / 16) : end;
 }
 
-inline Json traffic_solve_day(Game &game, int trials, int seed, double seconds,
+inline Json traffic_solve_until(Game &game, int trials, int seed, Deadline start, Deadline end,
                                LookaheadOptions lookahead, const AlnsOptions &alns,
                                const TrafficOptions &traffic, ForecastOptions forecast = {},
                                AdaptiveOptions adaptive = {}) {
-    const auto start = Clock::now();
-    const auto end = start + std::chrono::duration_cast<Clock::duration>(
-        std::chrono::duration<double>(seconds));
     const auto search_end = traffic_search_deadline(start, end, forecast);
     configure_prediction(game, forecast.predictor, search_end);
     ForecastFinalists pool;
@@ -1038,5 +1035,13 @@ inline Json traffic_solve_day(Game &game, int trials, int seed, double seconds,
     finalize_traffic_experiment(game, plan, trials, seed, start, search_end, end, lookahead, forecast, pool);
     improve_plan(game, plan, trials, seed, start, search_end, lookahead, alns, adaptive);
     return plan;
+}
+inline Json traffic_solve_day(Game &game, int trials, int seed, double seconds,
+                               LookaheadOptions lookahead, const AlnsOptions &alns,
+                               const TrafficOptions &traffic, ForecastOptions forecast = {},
+                               AdaptiveOptions adaptive = {}) {
+    const auto start = Clock::now();
+    const auto end = start + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(seconds));
+    return traffic_solve_until(game, trials, seed, start, end, lookahead, alns, traffic, forecast, adaptive);
 }
 } // namespace hexudon

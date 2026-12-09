@@ -305,20 +305,28 @@ def invoke(game, planner, specification, endpoint, name, window=None, timeout_li
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         termination, counts = terminate({}), search_counts({})
         telemetry_error = f'Invalid planner telemetry: {error}'
-    if 'benchmark_forecast' in settings:
+    prediction = report.get('traffic_prediction')
+    if 'benchmark_forecast' in settings or isinstance(prediction, dict):
         submission['forecast_policy'] = 'reported'
-        prediction = report.get('traffic_prediction')
         if submission['status'] == 'submitted' and isinstance(prediction, dict):
             submission['forecast'] = {**prediction, 'actions_sha256': signature(submission['official_actions'])}
     elif submission['status'] == 'submitted':
         submission['forecast_policy'] = 'archived_baseline_compatible'
     timing = {'process_status': submission['status'], 'failure': failure, 'subprocess_wall_seconds': elapsed,
               'effective_search_seconds': settings['seconds'], 'offline_reference_window_seconds': window,
-              'subprocess_timeout_seconds': timeout, 'effective_seed': MASTER_SEED + game['day'] - 1,
+              'subprocess_timeout_seconds': timeout, 'effective_seed': settings['seed'] + game['day'] - 1,
               'native_seconds': report.get('optimizer_seconds'), 'termination': termination,
               'search_counts': counts, 'telemetry_error': telemetry_error}
     if report.get('robust_search') is not None:
         timing['robust_search'] = report['robust_search']
+    if 'solver_policy' in settings:
+        decision = report.get('solver_policy', {})
+        if submission['status'] == 'submitted' and decision.get('requested') != settings['solver_policy']:
+            timing['telemetry_error'] = 'Native planner did not confirm the requested policy'
+        timing['solver_policy'] = decision
+        for key in ('hybrid_search', 'adaptive_search', 'lookahead', 'fallback'):
+            if key in report:
+                timing[key] = report[key]
     return submission, report, timing
 
 

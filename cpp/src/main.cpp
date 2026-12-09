@@ -25,7 +25,7 @@ int main() {
         }
         if (operation == "normalize_official") {
             std::cout << normalize_official(request.at("config"), request.at("day_data"),
-                                            request.at("seen_global")).dump() << '\n';
+                                            request.at("seen_global"), optional(request, "previous_day")).dump() << '\n';
             return 0;
         }
         if (operation == "prepare_game") {
@@ -85,14 +85,16 @@ int main() {
         auto game = parse_game(request.at("game"), operation == "roles");
         if (operation == "validate") {
             std::cout << Json(Json::Object{{"valid", true}}).dump() << '\n';
-        } else if (operation == "traffic_forecast_probe" || operation == "traffic_finalist_probe") {
+        } else if (operation == "traffic_forecast_probe" || operation == "traffic_finalist_probe" ||
+                   operation == "hybrid_finalist_probe") {
             const auto start = Clock::now();
             int trials, seed;
             double seconds;
             search_budget(request, trials, seed, seconds);
             const auto end = start + std::chrono::duration_cast<Clock::duration>(
                 std::chrono::duration<double>(seconds));
-            const auto response = operation == "traffic_forecast_probe" ? traffic_forecast_probe(request, game, end) :
+            const auto response = operation == "hybrid_finalist_probe" ? hybrid_finalist_probe(request, game, trials, seed, end) :
+                operation == "traffic_forecast_probe" ? traffic_forecast_probe(request, game, end) :
                 traffic_finalist_probe(request, game, trials, seed, end, benchmark_forecast_options(request));
             std::cout << response.dump() << '\n';
         } else if (operation == "plan" || operation == "roles" ||
@@ -117,6 +119,14 @@ int main() {
             }
             const auto alns = alns_options(request);
             const auto traffic = traffic_options(request);
+            if (operation == "plan" && request.contains("solver_policy")) {
+                if (request.contains("benchmark_forecast") || request.contains("benchmark_search"))
+                    throw std::runtime_error("solver_policy cannot be combined with benchmark flags");
+                const auto policy = parse_solver_policy(request.at("solver_policy"));
+                const auto plan = solve_policy_day(game, trials, seed, seconds, lookahead, alns, traffic, policy);
+                std::cout << plan.dump() << '\n';
+                return 0;
+            }
             const auto predictor = benchmark_forecast_options(request);
             const auto adaptive = benchmark_search_options(request);
             Json response;

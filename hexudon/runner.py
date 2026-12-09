@@ -149,14 +149,17 @@ class MatchRunner:
         self.settings, self.client = settings, client
         # Resolve the native executable before any game request/submission.
         binary_path(settings.cpp_binary)
-        self._native(
+        capabilities = self._native(
             "validate_runtime",
             trials=settings.trials,
             seed=settings.seed,
             seconds=settings.seconds,
             poll_seconds=settings.poll_seconds,
             margin=settings.deadline_margin,
+            solver_policy=settings.solver_policy,
         )
+        if settings.solver_policy != "recovery" and capabilities.get("solver_policy") != settings.solver_policy:
+            raise APIContractError("C++ solver does not support the configured policy. Rebuild with sh cpp/build.sh")
         self.submit, self.once, self.log = submit, once, log
         self.roles_only, self.role_input = roles_only, role_input
         self.payload_path: Path | None = None
@@ -264,6 +267,18 @@ class MatchRunner:
                     pass
             history.append(occupancy if isinstance(occupancy, dict) else None)
         return history
+
+    def _previous_observation(self, wire_day):
+        previous = wire_day - 1
+        if previous not in self.checkpoint["submitted_days"]:
+            return None
+        try:
+            data = json.loads((self.directory / f"day-{previous:03d}.input.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if isinstance(data, dict) and type(data.get("day")) is int and data["day"] == previous:
+            return {key: data[key] for key in ("day", "traffics", "others") if key in data}
+        return None
 
     def _config(self) -> dict:
         config = self.config
@@ -459,22 +474,28 @@ class MatchRunner:
         self.log(f"Spots: {bounds['spot_count']}. Serving upper bound: {upper}")
 
     def _plan_payload(self, game, wire_day, seconds, deadline):
-        # Allow a short exit interval for serialization after the native search cutoff.
-        timeout = None if deadline is None else self._window_timeout(deadline, seconds + 0.25)
+        requested = self.settings.solver_policy
+        search_until = time.monotonic() + seconds
         failed_phase = "search"
-        try:
+
+        def validated_plan(policy, allowance):
+            nonlocal failed_phase
+            failed_phase = "search"
+            # Allow a short exit interval for serialization after the native search cutoff.
+            timeout = None if deadline is None else self._window_timeout(deadline, allowance + 0.25)
             plan = plan_day(
                 game,
                 binary=self.settings.cpp_binary,
                 trials=self.settings.trials,
                 seed=self.settings.seed,
                 seed_offset=wire_day,
-                seconds=seconds,
+                seconds=allowance,
                 lookahead=self.settings.lookahead,
                 terminal_heuristic=self.settings.terminal_heuristic,
                 alns_iterations=self.settings.alns_iterations,
                 alns_workers=self.settings.alns_workers,
                 traffic_profile=self.settings.traffic_profile,
+                solver_policy=policy,
                 timeout=timeout,
             )
             serializing = time.monotonic()
@@ -486,7 +507,24 @@ class MatchRunner:
             if body != {"game_id": self.game_id, "day": wire_day, "actions": plan["official_actions"]}:
                 raise APIContractError("C++ validation returned a different action payload")
             return plan["report"], body, serializing
+
+        try:
+            return validated_plan(requested, seconds)
         except APIContractError:
+            reason = f"native_{failed_phase}_failed"
+            cutoff = min(search_until, deadline) if deadline is not None else search_until
+            allowance = cutoff - time.monotonic() - 0.025
+            if requested != "recovery" and allowance >= 0.05:
+                self.log(f"Native {failed_phase} failed. Trying Recovery within the remaining solver budget.")
+                try:
+                    report, body, serializing = validated_plan("recovery", allowance)
+                except APIContractError:
+                    pass
+                else:
+                    report["solver_policy"].update(requested=requested, selected=None, reason="native_failure",
+                                                   fallback_reason=reason)
+                    report["fallback"] = reason
+                    return report, body, serializing
             if deadline is not None and time.monotonic() >= deadline:
                 return None
             self.log(f"Native {failed_phase} failed. Validating a full-day wait using the current state.")
@@ -498,7 +536,11 @@ class MatchRunner:
             )
             if report.get("official_actions") != actions or report.get("valid_locally") is not True:
                 raise APIContractError("C++ did not validate the full-day wait")
-            report["fallback"] = f"native_{failed_phase}_failed"
+            report["fallback"] = reason
+            report["solver_policy"] = {
+                "requested": requested, "selected": None, "effective": "wait",
+                "reason": "native_failure", "plan_source": "full_day_wait", "fallback_reason": reason,
+            }
             return report, {"game_id": self.game_id, "day": wire_day, "actions": actions}, serializing
 
     def tick(self):
@@ -645,6 +687,8 @@ class MatchRunner:
             day_data,
             seen_global=confirmed_types(state, self.settings.team_id),
             binary=self.settings.cpp_binary,
+            previous_day=self._previous_observation(wire_day)
+            if self.settings.solver_policy in ("predictive", "hybrid", "auto") else None,
         )
         if "steps_today" in state and (
             type(state["steps_today"]) is not int or state["steps_today"] != game["steps"]
@@ -654,6 +698,7 @@ class MatchRunner:
             self.settings.lookahead > 1
             or self.settings.alns_iterations
             or self.settings.traffic_profile != "stage2"
+            or self.settings.solver_policy != "recovery"
         ):
             game["road_history"] = self._road_history(wire_day, game["agents"])
         seconds = self.settings.seconds
@@ -697,9 +742,9 @@ class MatchRunner:
         write_json(payload_path, body)
         report_path = self.directory / f"day-{wire_day:03d}.report.json"
         write_json(report_path, report)
-        self.log(
-            f"Day {game['day']}: {report['score']}; payload: {self.directory / f'day-{wire_day:03d}.payload.json'}"
-        )
+        policy = report["solver_policy"]
+        self.log(f"Day {game['day']} used {policy['effective']} (requested {policy['requested']}). "
+                 f"Score {report['score']}. Payload at {payload_path}.")
         if not self.submit:
             self.log("DRY RUN: no game requests were POSTed.")
             self.payload_path = payload_path

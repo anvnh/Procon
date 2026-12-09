@@ -381,9 +381,30 @@ inline std::string action_fingerprint(const Json &matrix) {
     return std::to_string(hash);
 }
 
+inline TrafficPredictor effective_predictor(const Game &game) {
+    return game.prediction ? game.prediction->predictor : TrafficPredictor::baseline;
+}
+
+inline const char *predictor_fallback_reason(const Game &game, TrafficPredictor requested) {
+    const auto active = effective_predictor(game);
+    if (active == requested)
+        return nullptr;
+    if (game.day == game.days)
+        return "final_day";
+    if (game.teams == 1)
+        return "single_team_transition";
+    if (game.busy_threshold < 0)
+        return "no_traffic_thresholds";
+    if (active == TrafficPredictor::persistence)
+        return "no_usable_opponent_positions";
+    if (std::find(game.terrain.begin(), game.terrain.end(), "road") == game.terrain.end())
+        return "no_roads";
+    return "prediction_unavailable";
+}
+
 inline Json traffic_forecast_report(const Game &game, const Result &result, const Json &matrix,
                                     TrafficPredictor requested) {
-    const auto active = game.prediction ? game.prediction->predictor : TrafficPredictor::baseline;
+    const auto active = effective_predictor(game);
     const auto timing = game.prediction ? game.prediction->timing : PredictionTimings{};
     const auto start = Clock::now();
     Json::Object output{
@@ -397,12 +418,8 @@ inline Json traffic_forecast_report(const Game &game, const Result &result, cons
         {"initialization_seconds", timing.initialization_seconds}, {"opponent_seconds", timing.opponent_seconds},
         {"projection_seconds", timing.projection_seconds}, {"projections", timing.projections},
         {"roads", Json()}, {"carry", Json()}, {"fresh", Json()}};
-    if (active != requested) {
-        output["fallback_reason"] = game.day == game.days ? "final_day" :
-            game.teams == 1 ? "single_team_transition" :
-            game.busy_threshold < 0 ? "no_traffic_thresholds" :
-            active == TrafficPredictor::persistence ? "no_usable_opponent_positions" : "prediction_unavailable";
-    }
+    if (const auto *reason = predictor_fallback_reason(game, requested))
+        output["fallback_reason"] = reason;
     if (game.day < game.days) {
         const auto next = advance_day(game, result);
         Json::Object roads, carry, fresh, carry_bounds, fresh_bounds, own_current;

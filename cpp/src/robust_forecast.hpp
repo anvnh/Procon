@@ -130,6 +130,14 @@ inline ScenarioSnapshot perturb_traffic(const Game &game, const Result &result,
     return snapshot;
 }
 
+inline std::array<ScenarioSnapshot, 3> traffic_scenarios(const Game &game, const Result &result, Deadline end) {
+    ScenarioSnapshot expected{advance_day(game, result), {}};
+    const auto relevant = successor_road_relevance(expected.game, result, Grid(expected.game), end);
+    auto optimistic = perturb_traffic(game, result, expected.game, relevant, TrafficScenario::optimistic, end);
+    auto pessimistic = perturb_traffic(game, result, expected.game, relevant, TrafficScenario::pessimistic, end);
+    return {std::move(expected), std::move(optimistic), std::move(pessimistic)};
+}
+
 struct ScenarioScore {
     Objective objective{};
     Readiness readiness{};
@@ -205,16 +213,8 @@ inline RobustDecision robust_select(const Game &game, const DayPlan &incumbent,
                 reason = "deadline";
                 break;
             }
-            ScenarioSnapshot expected{advance_day(game, finalist->result), {}};
-            const auto relevant = successor_road_relevance(expected.game, finalist->result,
-                                                            Grid(expected.game), end);
-            auto optimistic = perturb_traffic(game, finalist->result, expected.game, relevant,
-                                               TrafficScenario::optimistic, end);
-            auto pessimistic = perturb_traffic(game, finalist->result, expected.game, relevant,
-                                                TrafficScenario::pessimistic, end);
-            changed_snapshots += int(!optimistic.adjustments.empty()) + int(!pessimistic.adjustments.empty());
-            std::array<ScenarioSnapshot, 3> states{std::move(expected), std::move(optimistic),
-                                                   std::move(pessimistic)};
+            auto states = traffic_scenarios(game, finalist->result, end);
+            changed_snapshots += int(!states[1].adjustments.empty()) + int(!states[2].adjustments.empty());
             std::array<ScenarioScore, 3> observed;
             for (size_t i = 0; i < states.size(); ++i) {
                 if (expired(end) || simulations == interrupt_after) {

@@ -17,7 +17,8 @@ TERMINAL_HEURISTICS = ("none", "reserve", "coverage")
 DEFAULT_ALNS_ITERATIONS = 400
 DEFAULT_ALNS_WORKERS = 4
 TRAFFIC_PROFILES = ("stage2", "recovery", "traffic")
-DEFAULT_TRAFFIC_PROFILE = "stage2"
+DEFAULT_TRAFFIC_PROFILE = "recovery"
+SOLVER_POLICIES = ("recovery", "ase", "predictive", "hybrid", "auto")
 
 
 def _unquote_env_value(raw: str) -> str:
@@ -139,6 +140,7 @@ class Settings:
     alns_iterations: int = DEFAULT_ALNS_ITERATIONS
     alns_workers: int = DEFAULT_ALNS_WORKERS
     traffic_profile: str = DEFAULT_TRAFFIC_PROFILE
+    solver_policy: str = "recovery"
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -194,6 +196,11 @@ class Settings:
             raise APIContractError(
                 "HEXUDON_TRAFFIC_PROFILE must be stage2, recovery, or traffic"
             )
+        policy = os.environ.get("HEXUDON_SOLVER_POLICY", "recovery").strip()
+        if policy not in SOLVER_POLICIES:
+            raise APIContractError(
+                f"HEXUDON_SOLVER_POLICY must be one of {', '.join(SOLVER_POLICIES)}"
+            )
         return cls(
             base_url=os.environ.get("HEXUDON_BASE_URL", BASE_URL).strip().rstrip("/"),
             token=token,
@@ -217,6 +224,7 @@ class Settings:
             alns_iterations=alns_iterations,
             alns_workers=alns_workers,
             traffic_profile=traffic,
+            solver_policy=policy,
         )
 
 

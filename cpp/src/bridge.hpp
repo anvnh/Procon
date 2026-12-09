@@ -24,8 +24,41 @@ inline bool board_withheld(const Json &config) {
            !config.at("map").contains("cells") ||
            config.at("map").at("cells").array().empty();
 }
+inline Json::Object observed_roads(const Json &day) {
+    Json::Object roads;
+    if (day.contains("traffics"))
+        for (const auto &item : day.at("traffics").array()) {
+            auto key = std::to_string(nonnegative(item.at("pos"), "traffic.pos"));
+            if (roads.count(key))
+                throw std::runtime_error("Duplicate traffic cell");
+            roads[key] = enum_name(item.at("status"), {"smooth", "congested", "jam"});
+        }
+    return roads;
+}
+inline Json observed_opponents(const Json &day, size_t agent_count, int teams) {
+    // Null entries preserve slots. Only the documented observation fields reach the solver.
+    const auto *rows = std::get_if<Json::Array>(&optional_field(day, "others").value);
+    if (!rows || rows->size() >= size_t(teams))
+        return Json();
+    Json::Array others;
+    for (const auto &row : *rows) {
+        const auto *roster = std::get_if<Json::Array>(&optional_field(row, "agents").value);
+        Json observed_agents;
+        if (roster && roster->size() <= agent_count) {
+            Json::Array sanitized;
+            for (const auto &agent : *roster)
+                sanitized.emplace_back(Json::Object{
+                    {"pos", optional_integer(optional_field(agent, "pos"))},
+                    {"kind", optional_integer(optional_field(agent, "kind"))}});
+            observed_agents = std::move(sanitized);
+        }
+        others.emplace_back(Json::Object{
+            {"id", optional_integer(optional_field(row, "id"))}, {"agents", std::move(observed_agents)}});
+    }
+    return others;
+}
 inline Json normalize_official(const Json &config, const Json &day,
-                               const Json &history) {
+                               const Json &history, const Json &previous_day = Json()) {
     if (board_withheld(config))
         throw std::runtime_error("The server has not published the board yet");
     const auto &board = config.at("map");
@@ -81,13 +114,7 @@ inline Json normalize_official(const Json &config, const Json &day,
                 {"fuel", role == "patrol" ? nonnegative(item.at("fuel"), "agent.fuel") : -1},
                 {"role", role}});
         }
-        if (day.contains("traffics"))
-            for (const auto &item : day.at("traffics").array()) {
-                auto key = std::to_string(nonnegative(item.at("pos"), "traffic.pos"));
-                if (roads.count(key))
-                    throw std::runtime_error("Duplicate traffic cell");
-                roads[key] = enum_name(item.at("status"), {"smooth", "congested", "jam"});
-            }
+        roads = observed_roads(day);
     }
     std::set<std::string> seen;
     if (!is_null(history))
@@ -105,29 +132,18 @@ inline Json normalize_official(const Json &config, const Json &day,
     const int busy = nonnegative(config.at("busyThreshold"), "busyThreshold");
     const int jam = nonnegative(config.at("jammedThreshold"), "jammedThreshold", busy);
     game["traffic_thresholds"] = Json::Object{{"busy", busy}, {"jam", jam}, {"teams", teams}};
-    if (!is_null(day) && day.contains("others")) {
-        // Keep only the documented observation fields. Null entries preserve
-        // slot order and let the optional parser report malformed observations.
-        const auto *rows = std::get_if<Json::Array>(&day.at("others").value);
-        if (rows && rows->size() < size_t(teams)) {
-            Json::Array others;
-            for (const auto &row : *rows) {
-                const auto *roster = std::get_if<Json::Array>(&optional_field(row, "agents").value);
-                Json observed_agents;
-                if (roster && roster->size() <= starts.size()) {
-                    Json::Array sanitized;
-                    for (const auto &agent : *roster)
-                        sanitized.emplace_back(Json::Object{
-                            {"pos", optional_integer(optional_field(agent, "pos"))},
-                            {"kind", optional_integer(optional_field(agent, "kind"))}});
-                    observed_agents = std::move(sanitized);
-                }
-                others.emplace_back(Json::Object{
-                    {"id", optional_integer(optional_field(row, "id"))}, {"agents", std::move(observed_agents)}});
-            }
-            game["others"] = std::move(others);
-        } else {
-            game["others"] = Json();
+    if (!is_null(day) && day.contains("others"))
+        game["others"] = observed_opponents(day, starts.size(), teams);
+    if (index > 0 && optional_integer(optional_field(previous_day, "day")) == index - 1) {
+        if (previous_day.contains("others"))
+            game["opponent_history"] = Json::Object{
+                {"day", index}, {"others", observed_opponents(previous_day, starts.size(), teams)}};
+        try {
+            if (previous_day.contains("traffics"))
+                game["road_observation_history"] = Json::Object{
+                    {"day", index}, {"conditions", observed_roads(previous_day)}};
+        } catch (const std::exception &) {
+            // An unusable saved road observation cannot block the current day.
         }
     }
     return game;

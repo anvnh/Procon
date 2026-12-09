@@ -75,6 +75,7 @@ def plan_day(
     alns_iterations=0,
     alns_workers=1,
     traffic_profile="stage2",
+    solver_policy="recovery",
     timeout=None,
 ) -> dict:
     data = request_native(
@@ -89,6 +90,7 @@ def plan_day(
             "terminal_heuristic": terminal_heuristic,
             "alns": {"iterations": alns_iterations, "workers": alns_workers},
             "traffic": {"profile": traffic_profile},
+            "solver_policy": solver_policy,
         },
         binary=binary,
         timeout=timeout,
@@ -98,10 +100,21 @@ def plan_day(
         or not isinstance(data.get("report"), dict)
         or not isinstance(data["report"].get("score"), dict)):
         raise APIContractError("C++ solver returned an incomplete plan")
+    report = data["report"]
+    decision = report.get("solver_policy")
+    if decision is None and solver_policy == "recovery":
+        # A frozen binary still supports the unchanged Recovery request.
+        report["solver_policy"] = {
+            "requested": "recovery", "selected": "recovery", "effective": "recovery",
+            "reason": "legacy_native_binary", "plan_source": "recovery_search",
+            "fallback_reason": None,
+        }
+    elif not isinstance(decision, dict) or decision.get("requested") != solver_policy:
+        raise APIContractError("C++ solver did not confirm the requested policy. Rebuild with sh cpp/build.sh")
     return {
         "commands": data["actions"],
         "official_actions": data["official_actions"],
-        "report": data["report"],
+        "report": report,
     }
 
 

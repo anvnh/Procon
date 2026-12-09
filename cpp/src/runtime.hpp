@@ -1,5 +1,6 @@
 #pragma once
 #include "bridge.hpp"
+#include "solver_policy.hpp"
 
 namespace hexudon {
 inline const Json &optional(const Json &j, const std::string &key) {
@@ -114,7 +115,10 @@ inline Json validate_runtime(const Json &request) {
     if (finite_number(request.at("poll_seconds"), "poll_seconds") <= 0 ||
         finite_number(request.at("margin"), "deadline margin") < 0)
         throw std::runtime_error("poll interval must be positive and deadline margin nonnegative");
-    return Json::Object{{"valid", true}};
+    Json::Object result{{"valid", true}};
+    if (request.contains("solver_policy"))
+        result["solver_policy"] = policy_name(parse_solver_policy(request.at("solver_policy")));
+    return result;
 }
 inline Json retry_policy(const Json &request) {
     int failures = nonnegative(request.at("failures"), "failures");

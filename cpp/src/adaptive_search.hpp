@@ -22,7 +22,9 @@ class ValidatedImprovement {
         const auto began = Clock::now();
         ++forecast_attempts;
         auto evaluated = alns_forecast(game, result, depth, trials, seed, lookahead.heuristic, deadline);
-        forecast_cost = std::max(forecast_cost, std::chrono::duration<double>(Clock::now() - began).count());
+        const double elapsed = std::chrono::duration<double>(Clock::now() - began).count();
+        forecast_cost = std::max(forecast_cost, elapsed);
+        forecast_seconds += elapsed;
         incomplete_forecasts += !evaluated;
         return evaluated;
     }
@@ -30,7 +32,7 @@ class ValidatedImprovement {
 public:
     DayPlan incumbent;
     Json::Array progression;
-    double forecast_cost = 0;
+    double forecast_cost = 0, forecast_seconds = 0;
     int exact_checks = 0, simulator_rejections = 0, forecast_attempts = 0, incomplete_forecasts = 0;
     int coverage_rejections = 0, readiness_rejections = 0, forecast_rejections = 0;
 
@@ -76,7 +78,9 @@ public:
     }
 
     bool consider(const AlnsSearch::Candidate &candidate, const char *source) {
-        if (candidate.score[2] <= incumbent.result.servings || remaining() <= evaluation_reserve() ||
+        const bool improves = depth == 1 ? candidate.score > day_objective(incumbent.result) :
+                                         candidate.score[2] > incumbent.result.servings;
+        if (!improves || remaining() <= evaluation_reserve() ||
             !checked.emplace(candidate.signature, candidate.score).second)
             return false;
         ++exact_checks;
@@ -154,6 +158,7 @@ public:
         diagnostics["forecast_rejections"] = forecast_rejections;
         diagnostics["readiness_rejections"] = readiness_rejections;
         diagnostics["forecast_attempts"] = forecast_attempts;
+        diagnostics["forecast_seconds"] = forecast_seconds;
         diagnostics["incomplete_forecasts"] = incomplete_forecasts;
         diagnostics["incumbent_progression"] = std::move(progression);
         auto &report = plan_report(plan);

@@ -61,6 +61,7 @@ def solve(game: dict, args, output_path: str):
         alns_iterations=args.alns_iterations,
         alns_workers=args.alns_workers,
         traffic_profile=args.traffic_profile,
+        solver_policy=getattr(args, "settings", Settings()).solver_policy,
     )
     report = plan["report"]
     output = {
